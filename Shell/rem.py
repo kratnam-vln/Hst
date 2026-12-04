@@ -1,3 +1,31 @@
+# =====================================
+# SINGLE INSTANCE PROTECTION
+# =====================================
+
+import ctypes
+import sys
+
+mutex_name = "Global\\MyPythonScript_SingleInstance"
+
+kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+CreateMutexW = kernel32.CreateMutexW
+CreateMutexW.argtypes = [
+    ctypes.c_void_p,
+    ctypes.c_bool,
+    ctypes.c_wchar_p
+]
+CreateMutexW.restype = ctypes.c_void_p
+
+mutex = CreateMutexW(None, False, mutex_name)
+
+if not mutex:
+    raise ctypes.WinError(ctypes.get_last_error())
+
+if ctypes.get_last_error() == 183:
+    kernel32.CloseHandle(mutex)
+    sys.exit(0)
+
 from pathlib import Path
 import os, sys
 import time
@@ -5,7 +33,7 @@ import requests as rq
 import shlex
 import shutil
 import subprocess
-import Read
+import Poller
 import pgmg
 
 POLL_INTERVAL = 8
