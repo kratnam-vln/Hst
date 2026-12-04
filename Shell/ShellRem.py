@@ -1,0 +1,217 @@
+from pathlib import Path
+import os, sys
+import time
+import requests as rq
+import shlex
+import shutil
+import subprocess
+import Poller
+import pgmg
+
+POLL_INTERVAL = 8
+FORM_ID = "1lvI_JuSAyCXbIzwONaAmXsJ_pOpDHfqormJGJnU1rog"
+
+def log(string, form_id, entry_number):
+    url = f'https://docs.google.com/forms/d/{form_id}/formResponse'
+    data = {f'entry.{entry_number}': string}
+
+    try: rq.post(url, data=data)
+    except: pass
+
+
+HANDLERS = {
+    "PGMG": {
+        "add": pgmg.add,
+        "del": pgmg.del_,
+        "upd": pgmg.upd,
+        "run": pgmg.run,
+        "stp": pgmg.stp,
+        "rst": pgmg.rst,
+        "mod": pgmg.mod,
+        "lst": pgmg.lst,
+        "ifo": pgmg.ifo,
+        "sms": pgmg.sms,
+        "pst": pgmg.pst,
+        "mig": pgmg.mig,
+        "terminate": pgmg.terminate
+    }
+}
+
+def terminate_script(no_pgmg=False):
+    # Terminate PGMG first
+    if not no_pgmg:
+        pgmg.terminate()
+
+    # Get the directory containing this script
+    script_dir = Path(__file__).resolve().parent
+
+    # Files to remove
+    targets = {"pgmg.py", "Poller.py", "ShellRem.py"}
+
+    for file in script_dir.iterdir():
+        if file.name in targets and file.is_file():
+            try:
+                file.unlink()
+            except OSError as e:
+                log(f"Failed to delete {file.name}: {e}", FORM_ID, 1531317608)
+
+    # Delete __pycache__ folder
+    pycache = script_dir / "__pycache__"
+    if pycache.is_dir():
+        try:
+            shutil.rmtree(pycache)
+        except OSError as e:
+            log(f"Failed to delete __pycache__: {e}", FORM_ID, 1531317608)
+
+def move(new_path):
+    # Get source and destination directories
+    script_dir = Path(__file__).resolve().parent
+    new_dir = Path(new_path).resolve()
+
+    # Files to migrate
+    targets = {"pgmg.py", "Poller.py", "ShellRem.py"}
+
+    try:
+        # Create destination directory
+        new_dir.mkdir(parents=True, exist_ok=True)
+
+        # Copy required files
+        for filename in targets:
+            source = script_dir / filename
+
+            if source.is_file():
+                shutil.copy2(source, new_dir / filename)
+
+        # Copy the current script
+        shutil.copy2(__file__, new_dir / Path(__file__).name)
+
+        # Locate migrated ShellRem.py
+        shellrem = new_dir / "ShellRem.py"
+
+        if not shellrem.is_file():
+            log(
+                "ShellRem.py not found after migration",
+                FORM_ID,
+                1531317608
+            )
+            return
+
+        # Configure platform-specific detachment
+        if os.name == "nt":
+            creation_flags = (
+                subprocess.DETACHED_PROCESS |
+                subprocess.CREATE_NEW_PROCESS_GROUP
+            )
+            new_session = False
+        else:
+            creation_flags = 0
+            new_session = True
+
+        # Launch ShellRem.py independently
+        subprocess.Popen(
+            [sys.executable, str(shellrem)],
+            cwd=str(new_dir),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            creationflags=creation_flags,
+            start_new_session=new_session
+        )
+
+    except (OSError, subprocess.SubprocessError) as e:
+        log(
+            f"Migration failed: {e}",
+            FORM_ID,
+            1531317608
+        )
+
+def callback(data):
+    command = data["command"]
+    terminate = False
+    no_pgmg = False
+
+    match shlex.split(command):
+
+        # PING
+        case ["ping"]:
+            response = "Pong!"
+
+        # HELP
+        case ["help"]:
+            valid = "help, ping, cdir, list, move, pgmg (pgmg help), terminate (terminate terminate terminate)"
+            response = f"\n{'=' * 50}\nREMOTE SHELL CONSOLE\nCustom remote shell by egnotech\n{'=' * 50}\n\nIf you need more info, please check the ShellLoc.py source code.\nAvailable commands:\n{valid}"
+
+        # CDIR
+        case ["cdir"]:
+            response = Path(__file__).resolve()
+
+        # LIST
+        case ["list"]:
+            current_direc = Path(__file__).resolve().parent
+
+            items = list(current_direc.iterdir())
+
+            # Separate into directories and files
+            directories = [item.name for item in current_direc.iterdir() if item.is_dir()]
+            files = [item.name for item in current_direc.iterdir() if item.is_file()]
+
+            response = f"All subdirectories of {current_direc}:\n"
+            response += "\n".join(f"  - {directory}" for directory in directories)
+            response += f"\n\nAll files in {current_direc}:\n"
+            response += "\n".join(f"  - {file}" for file in files)
+        case ["list", directory]:
+            current_direc = Path(directory).resolve()
+
+            items = list(current_direc.iterdir())
+
+            # Separate into directories and files
+            directories = [item.name for item in current_direc.iterdir() if item.is_dir()]
+            files = [item.name for item in current_direc.iterdir() if item.is_file()]
+
+            response = f"All subdirectories of {current_direc}:\n"
+            response += "\n".join(f"  - {directory}" for directory in directories)
+            response += f"\n\nAll files in {current_direc}:\n"
+            response += "\n".join(f"  - {file}" for file in files)
+
+        # MOVE
+        case ["move", directory]:
+            terminate = True
+            no_pgmg = True
+            response = f"Moving script to: {directory}"
+            move(directory)
+
+        # PGMG
+        case ["pgmg", target, *args] if target in HANDLERS["PGMG"]:
+            response = "PGMG:\n" + str(HANDLERS["PGMG"][target](*args))
+        case ["pgmg", "help"]:
+            valid = ", ".join(["help"] + list(HANDLERS["PGMG"].keys()))
+            response = f"\n{'=' * 50}\nPGMG (Program Manager)\nNative program manager for custom remote shell\nBy egnotech\n{'=' * 50}\n\nAvailable targets:\n{valid}"
+        case ["pgmg", target]:
+            valid = ", ".join(["help"] + list(HANDLERS["PGMG"].keys()))
+            response = f"PGMG: Invalid target: {target}. Available: {valid}"
+        case ["pgmg"]:
+            valid = ", ".join(["help"] + list(HANDLERS["PGMG"].keys()))
+            response = f"PGMG: Please specify a target. Available: {valid}"
+
+        # TERMINATE
+        case ["terminate", "terminate", "terminate"]:
+            response = "TERMINATING IMMEDIATELY!"
+            terminate = True
+
+        # INVALID
+        case invalid:
+            response = f"Invalid command: {invalid}"
+    
+    log(f"Response: \n{response}\n\n\nContext: \n{data}", FORM_ID, 1531317608) # type: ignore
+
+    if terminate:
+        terminate_script(no_pgmg)
+        exit()
+
+while True:
+    try:
+        Poller.poll(callback)
+    except Exception as e:
+        log(f"Exception: {e}", FORM_ID, 1531317608)
+
+    time.sleep(POLL_INTERVAL)
