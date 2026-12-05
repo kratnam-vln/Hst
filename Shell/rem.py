@@ -97,7 +97,7 @@ def terminate_script(no_pgmg=False):
     script_dir = Path(__file__).resolve().parent
 
     # Files to remove
-    targets = {"pgmg.py", "Poller.py", "ShellRem.py"}
+    targets = {"pgmg.py", "Read.py", "rem.py"}
 
     for file in script_dir.iterdir():
         if file.name in targets and file.is_file():
@@ -120,7 +120,7 @@ def move(new_path):
     new_dir = Path(new_path).resolve()
 
     # Files to migrate
-    targets = {"pgmg.py", "Poller.py", "ShellRem.py"}
+    targets = {"pgmg.py", "Read.py", "rem.py"}
 
     try:
         # Create destination directory
