@@ -33,7 +33,7 @@ import requests as rq
 import shlex
 import shutil
 import subprocess
-import Poller
+import Read
 import pgmg
 
 POLL_INTERVAL = 8
