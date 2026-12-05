@@ -788,6 +788,9 @@ try {
 
     $RequirementsSuccess = $true
 
+    # Delete requirements.txt after successful installation
+    Remove-Item -Path $RequirementsFile -Force
+
     # --------------------------------------------------------
     # 10. Final dependency verification
     # --------------------------------------------------------
@@ -799,18 +802,19 @@ try {
     }
 
     # --------------------------------------------------------
-    # 11. Launch rem.py as a separate process
+    # 11. Launch rem.py in a hidden persistent Python console
     # --------------------------------------------------------
 
+    $LaunchCommand = "`"$PythonExe`" -u `"$RemScript`""
+
     $RemProcess = Start-Process `
-        -FilePath $PythonExe `
-        -ArgumentList @("`"$RemScript`"") `
+        -FilePath "cmd.exe" `
+        -ArgumentList "/k `"$LaunchCommand`"" `
         -WorkingDirectory $RequirementsPath `
+        -WindowStyle Hidden `
         -PassThru
 
     $RemProcessStarted = $true
-
-    $SetupSuccess = $true
 
 }
 catch {
