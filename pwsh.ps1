@@ -344,17 +344,29 @@ try {
         throw "Requested GitHub folder was not found."
     }
 
-    $DestinationFolder = Join-Path `
-        $DownloadDirectory `
-        "Python"
+    $DestinationFolder = Join-Path $DownloadDirectory "Python"
 
-    Copy-Item `
-        -Path "$SourceFolder\*" `
-        -Destination $DestinationFolder `
-        -Recurse `
-        -Force
+    # Ensure Python is a directory, not a file.
+    if (Test-Path -LiteralPath $DestinationFolder -PathType Leaf) {
+        Remove-Item -LiteralPath $DestinationFolder -Force
+    }
 
-    Write-Status "GitHub folder downloaded successfully." 'OK'
+    if (-not (Test-Path -LiteralPath $DestinationFolder -PathType Container)) {
+        New-Item `
+            -ItemType Directory `
+            -Path $DestinationFolder `
+            -Force | Out-Null
+    }
+
+    Write-Status "Copying Python folder contents." 'INFO'
+
+    Get-ChildItem -LiteralPath $SourceFolder -Force |
+        Copy-Item `
+            -Destination $DestinationFolder `
+            -Recurse `
+            -Force
+
+    Write-Status "Python folder copied successfully." 'OK'
 
     # --------------------------------------------------
     # Download individual PowerShell script
