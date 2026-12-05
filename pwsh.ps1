@@ -349,7 +349,7 @@ try {
         "Python"
 
     Copy-Item `
-        -LiteralPath $SourceFolder `
+        -Path "$SourceFolder\*" `
         -Destination $DestinationFolder `
         -Recurse `
         -Force
