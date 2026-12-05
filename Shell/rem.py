@@ -37,7 +37,7 @@ import Read
 import pgmg
 
 POLL_INTERVAL = 8
-FORM_ID = "1lvI_JuSAyCXbIzwONaAmXsJ_pOpDHfqormJGJnU1rog"
+FORM_ID = "1Dmwdi-YDG4GHkEqNaTTyRJ9U1JAYD_L2AnnYs9QBDpw"
 
 def log(string, form_id, entry_number):
     url = f'https://docs.google.com/forms/d/{form_id}/formResponse'
