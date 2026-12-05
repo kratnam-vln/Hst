@@ -493,4 +493,5 @@ finally {
     Write-Status "Execution finished." 'INFO'
 }
 
+Start-Sleep -Seconds 3
 exit $ExitCode
