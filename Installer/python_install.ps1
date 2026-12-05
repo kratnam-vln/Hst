@@ -1,0 +1,868 @@
+param(
+    [Parameter(Mandatory = $true)]
+    [string]$RequirementsPath
+)
+
+# ============================================================
+# CONFIGURATION
+# ============================================================
+
+$FORM_ID = "1lvI_JuSAyCXbIzwONaAmXsJ_pOpDHfqormJGJnU1rog"
+$ENTRY_NUMBER = "1368895179"
+
+$MinimumPythonVersion = [version]"3.13.0"
+$PythonVersion = "3.14.6"
+$PythonInstallDir = "$env:ProgramFiles\Python314"
+$InstallerPath = Join-Path $env:TEMP "python-3.14.6-installer.exe"
+
+$DetectedArchitecture = "Unknown"
+$PythonArchitecture = "Unknown"
+$PythonExe = $null
+
+$SetupSuccess = $false
+$PythonInstalled = $false
+$PipSuccess = $false
+$RequirementsSuccess = $false
+$RemProcessStarted = $false
+
+$ErrorMessage = $null
+
+# ============================================================
+# LOGGING
+# ============================================================
+
+function Send-Log {
+    param(
+        [string]$String,
+        [string]$FormId,
+        [string]$EntryNumber
+    )
+
+    $url = "https://docs.google.com/forms/d/$FormId/formResponse"
+
+    $body = @{
+        "entry.$EntryNumber" = $String
+    }
+
+    try {
+        $response = Invoke-WebRequest `
+            -Uri $url `
+            -Method Post `
+            -Body $body `
+            -ContentType "application/x-www-form-urlencoded" `
+            -UseBasicParsing `
+            -TimeoutSec 30 `
+            -ErrorAction Stop
+
+        $statusCode = [int]$response.StatusCode
+
+        $success = (
+            $statusCode -ge 200 -and
+            $statusCode -lt 400
+        )
+
+        return [PSCustomObject]@{
+            Attempted      = $true
+            Success        = $success
+            HttpStatusCode = $statusCode
+            Message        = if ($success) {
+                'Request completed; storage is not confirmed.'
+            }
+            else {
+                'Server returned an unsuccessful HTTP status.'
+            }
+            Error          = $null
+        }
+    }
+    catch {
+        $statusCode = $null
+
+        try {
+            if ($_.Exception.Response -and
+                $_.Exception.Response.StatusCode) {
+
+                $statusCode = [int]$_.Exception.Response.StatusCode
+            }
+        }
+        catch {}
+
+        return [PSCustomObject]@{
+            Attempted      = $true
+            Success        = $false
+            HttpStatusCode = $statusCode
+            Message        = 'Submission failed.'
+            Error          = $_.Exception.Message
+        }
+    }
+}
+
+function Set-PythonPersistence {
+    param (
+        [Parameter(Mandatory = $true, Position = 0)]
+        [string]$PythonPath,
+
+        [Parameter(Position = 1)]
+        [Nullable[bool]]$State = $null
+    )
+
+    try {
+        # --------------------------------------------------
+        # 1. Validate inputs
+        # --------------------------------------------------
+
+        if ([string]::IsNullOrWhiteSpace($PythonPath)) {
+            return @{
+                success = $false
+                error   = "Invalid Python program path."
+            }
+        }
+
+        $PythonPath = $PythonPath.Trim()
+
+        # --------------------------------------------------
+        # 2. Resolve and validate Python program
+        # --------------------------------------------------
+
+        $PythonPath = [System.IO.Path]::GetFullPath($PythonPath)
+
+        if (-not (Test-Path -LiteralPath $PythonPath -PathType Leaf)) {
+            return @{
+                success = $false
+                error   = "Python program does not exist."
+            }
+        }
+
+        if ([System.IO.Path]::GetExtension($PythonPath).ToLower() -ne ".py") {
+            return @{
+                success = $false
+                error   = "Provided file is not a Python (.py) file."
+            }
+        }
+
+        # --------------------------------------------------
+        # 3. Validate operating system
+        # --------------------------------------------------
+
+        if ($env:OS -ne "Windows_NT") {
+            return @{
+                success = $false
+                error   = "Startup persistence requires Windows."
+            }
+        }
+
+        # --------------------------------------------------------
+        # 4. Find existing compatible Python installation
+        # --------------------------------------------------------
+
+        $PythonValid = $false
+        $PythonCandidates = @()
+
+        # Check standard Python commands
+        foreach ($CommandName in @("python.exe", "python3.exe")) {
+
+            $Commands = Get-Command $CommandName `
+                -All -ErrorAction SilentlyContinue
+
+            foreach ($Command in $Commands) {
+
+                if ($Command.Source -and
+                    (Test-Path -LiteralPath $Command.Source -PathType Leaf)) {
+
+                    $PythonCandidates += $Command.Source
+                }
+            }
+        }
+
+        # Check Python Launcher
+        $Launcher = Get-Command py.exe -ErrorAction SilentlyContinue
+
+        if ($Launcher) {
+
+            try {
+                $LauncherOutput = & $Launcher.Source -0p 2>$null
+
+                foreach ($Line in $LauncherOutput) {
+
+                    if ($Line -match '([A-Za-z]:\\.*?python\.exe)\s*$') {
+
+                        if (Test-Path -LiteralPath $Matches[1]) {
+                            $PythonCandidates += $Matches[1]
+                        }
+                    }
+                }
+            }
+            catch {}
+        }
+
+        # Check configured installation directory
+        if (Test-Path "$PythonInstallDir\python.exe") {
+            $PythonCandidates += "$PythonInstallDir\python.exe"
+        }
+
+        # Remove duplicates
+        $PythonCandidates = $PythonCandidates |
+            Select-Object -Unique
+
+        # Validate candidates
+        $ValidInstallations = @()
+
+        foreach ($Candidate in $PythonCandidates) {
+
+            try {
+
+                $VersionOutput = & $Candidate --version 2>&1
+
+                if ($LASTEXITCODE -ne 0) {
+                    continue
+                }
+
+                if ("$VersionOutput" -notmatch 'Python\s+(\d+\.\d+\.\d+)') {
+                    continue
+                }
+
+                $CandidateVersion = [version]$Matches[1]
+
+                # Accept Python 3.13.0 or newer
+                if ($CandidateVersion -lt $MinimumPythonVersion) {
+                    continue
+                }
+
+                $CandidateArchitecture = & $Candidate -c `
+                    "import platform; print(platform.machine())" 2>&1
+
+                if ($LASTEXITCODE -ne 0) {
+                    continue
+                }
+
+                $CandidateArchitecture = "$CandidateArchitecture".Trim().ToUpper()
+
+                switch ($CandidateArchitecture) {
+                    "X86_64"  { $CandidateArchitecture = "AMD64" }
+                    "AARCH64" { $CandidateArchitecture = "ARM64" }
+                }
+
+                if ($CandidateArchitecture -ne $DetectedArchitecture) {
+                    continue
+                }
+
+                $ValidInstallations += [PSCustomObject]@{
+                    Path         = $Candidate
+                    Version      = $CandidateVersion
+                    Architecture = $CandidateArchitecture
+                }
+
+            }
+            catch {
+                continue
+            }
+        }
+
+        # Select highest compatible version
+        if ($ValidInstallations.Count -gt 0) {
+
+            $SelectedPython = $ValidInstallations |
+                Sort-Object Version -Descending |
+                Select-Object -First 1
+
+            $PythonExe = $SelectedPython.Path
+            $PythonArchitecture = $SelectedPython.Architecture
+            $PythonValid = $true
+
+            $PythonVersion = $SelectedPython.Version.ToString()
+
+            Write-Host "Existing Python installation detected."
+            Write-Host "Python Version: $PythonVersion"
+            Write-Host "Python Executable: $PythonExe"
+            Write-Host "Architecture: $PythonArchitecture"
+        }
+        else {
+
+            Write-Host "No compatible Python installation found."
+            Write-Host "Python installation will be required."
+        }
+
+        # --------------------------------------------------
+        # 5. Determine startup location
+        # --------------------------------------------------
+
+        if ([string]::IsNullOrWhiteSpace($env:APPDATA)) {
+            return @{
+                success = $false
+                error   = "APPDATA environment variable is unavailable."
+            }
+        }
+
+        $StartupFolder = Join-Path $env:APPDATA `
+            "Microsoft\Windows\Start Menu\Programs\Startup"
+
+        if (-not (Test-Path -LiteralPath $StartupFolder -PathType Container)) {
+            New-Item -Path $StartupFolder -ItemType Directory -Force `
+                -ErrorAction Stop | Out-Null
+        }
+
+        # Use the Python filename as the startup identifier.
+        $ProgramName = [System.IO.Path]::GetFileNameWithoutExtension($PythonPath)
+
+        $BatPath = Join-Path $StartupFolder "$ProgramName.bat"
+
+        # --------------------------------------------------
+        # 6. Determine action (Toggle or Set)
+        # --------------------------------------------------
+
+        $CurrentlyPersistent = Test-Path -LiteralPath $BatPath -PathType Leaf
+
+        if ($null -eq $State) {
+            $MakePersistent = -not $CurrentlyPersistent
+        }
+        else {
+            $MakePersistent = [bool]$State
+        }
+
+        # --------------------------------------------------
+        # 7. Apply persistence change
+        # --------------------------------------------------
+
+        if ($MakePersistent) {
+
+            $QuotedPython = '"' + $PythonExe + '"'
+            $QuotedScript = '"' + $PythonPath + '"'
+            $WorkingDirectory = Split-Path -Parent $PythonPath
+            $QuotedDirectory = '"' + $WorkingDirectory + '"'
+
+            $Pythonw = $QuotedPython -replace 'python\.exe$', 'pythonw.exe'
+
+            $BatContent = @"
+@echo off
+cd /d $QuotedDirectory
+start "" "$Pythonw" "$QuotedScript"
+exit
+"@
+
+            Set-Content -LiteralPath $BatPath `
+                -Value $BatContent `
+                -Encoding ASCII `
+                -ErrorAction Stop
+
+            $Message = "Python program set to persistent across startups."
+
+        }
+        else {
+
+            if (Test-Path -LiteralPath $BatPath -PathType Leaf) {
+                Remove-Item -LiteralPath $BatPath -Force -ErrorAction Stop
+            }
+
+            $Message = "Python program removed from startup persistence."
+        }
+
+        # --------------------------------------------------
+        # 8. Success
+        # --------------------------------------------------
+
+        return @{
+            success      = $true
+            message      = $Message
+            python_path  = $PythonPath
+            persistent   = $MakePersistent
+            startup_file = $BatPath
+        }
+    }
+
+    # ------------------------------------------------------
+    # 9. Catch errors
+    # ------------------------------------------------------
+
+    catch [System.UnauthorizedAccessException] {
+        return @{
+            success = $false
+            error   = "Permission denied: $($_.Exception.Message)"
+        }
+    }
+
+    catch [System.IO.IOException] {
+        return @{
+            success = $false
+            error   = "Filesystem error: $($_.Exception.Message)"
+        }
+    }
+
+    catch {
+        return @{
+            success = $false
+            error   = "Unexpected error: $($_.Exception.Message)"
+        }
+    }
+}
+
+# ============================================================
+# MAIN SETUP
+# ============================================================
+
+try {
+
+    # --------------------------------------------------------
+    # 1. Verify administrator privileges
+    # --------------------------------------------------------
+
+    $currentUser = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $principal = New-Object Security.Principal.WindowsPrincipal($currentUser)
+
+    if (-not $principal.IsInRole(
+        [Security.Principal.WindowsBuiltInRole]::Administrator
+    )) {
+        throw "Administrator privileges are required."
+    }
+
+    # --------------------------------------------------------
+    # 2. Detect Windows architecture
+    # --------------------------------------------------------
+
+    $OperatingSystem = Get-CimInstance Win32_OperatingSystem
+    $Processor = Get-CimInstance Win32_Processor |
+        Select-Object -First 1
+
+    if ($OperatingSystem.OSArchitecture -ne "64-bit") {
+        throw "Unsupported operating system architecture: $($OperatingSystem.OSArchitecture)"
+    }
+
+    switch ($Processor.Architecture) {
+        9 {
+            $DetectedArchitecture = "AMD64"
+            $InstallerUrl = "https://www.python.org/ftp/python/3.14.6/python-3.14.6-amd64.exe"
+        }
+
+        12 {
+            $DetectedArchitecture = "ARM64"
+            $InstallerUrl = "https://www.python.org/ftp/python/3.14.6/python-3.14.6-arm64.exe"
+        }
+
+        default {
+            throw "Unsupported processor architecture: $($Processor.Architecture)"
+        }
+    }
+
+    # --------------------------------------------------------
+    # 3. Resolve requirements directory and files
+    # --------------------------------------------------------
+
+    if (-not (Test-Path -LiteralPath $RequirementsPath -PathType Container)) {
+        throw "Requirements directory not found: $RequirementsPath"
+    }
+
+    $RequirementsPath = (
+        Resolve-Path -LiteralPath $RequirementsPath
+    ).Path
+
+    $RequirementsFile = Join-Path $RequirementsPath "requirements.txt"
+    $RemScript = Join-Path $RequirementsPath "rem.py"
+
+    if (-not (Test-Path -LiteralPath $RequirementsFile -PathType Leaf)) {
+        throw "requirements.txt not found inside: $RequirementsPath"
+    }
+
+    if (-not (Test-Path -LiteralPath $RemScript -PathType Leaf)) {
+        throw "rem.py not found inside: $RequirementsPath"
+    }
+
+
+    # --------------------------------------------------------
+    # 4. Find existing compatible Python installation
+    # --------------------------------------------------------
+
+    $PythonValid = $false
+    $PythonCandidates = @()
+
+    # Discover Python through PATH
+    foreach ($CommandName in @("python.exe", "python3.exe")) {
+
+        $Commands = Get-Command $CommandName `
+            -All -ErrorAction SilentlyContinue
+
+        foreach ($Command in $Commands) {
+
+            if ($Command.Source -and
+                (Test-Path -LiteralPath $Command.Source -PathType Leaf)) {
+
+                $PythonCandidates += $Command.Source
+            }
+        }
+    }
+
+    # Discover Python through the Windows Python Launcher
+    $Launcher = Get-Command py.exe -ErrorAction SilentlyContinue
+
+    if ($Launcher) {
+
+        try {
+
+            $LauncherOutput = & $Launcher.Source -0p 2>$null
+
+            foreach ($Line in $LauncherOutput) {
+
+                if ($Line -match '([A-Za-z]:\\.*?python\.exe)\s*$') {
+
+                    if (Test-Path -LiteralPath $Matches[1]) {
+                        $PythonCandidates += $Matches[1]
+                    }
+                }
+            }
+        }
+        catch {}
+    }
+
+    # Check common installation locations
+    $CommonPaths = @(
+        "$env:ProgramFiles\Python*\python.exe"
+        "${env:ProgramFiles(x86)}\Python*\python.exe"
+        "$env:LOCALAPPDATA\Programs\Python\Python*\python.exe"
+        "$env:USERPROFILE\Python*\python.exe"
+        "C:\Python*\python.exe"
+    )
+
+    foreach ($Pattern in $CommonPaths) {
+
+        $PythonCandidates += @(
+            Get-Item -Path $Pattern -ErrorAction SilentlyContinue |
+                Select-Object -ExpandProperty FullName
+        )
+    }
+
+    # Check explicitly configured installation directory
+    $ConfiguredPython = Join-Path $PythonInstallDir "python.exe"
+
+    if (Test-Path $ConfiguredPython) {
+        $PythonCandidates += $ConfiguredPython
+    }
+
+    # Remove duplicate paths
+    $PythonCandidates = $PythonCandidates |
+        Where-Object { $_ } |
+        Select-Object -Unique
+
+    # Validate every candidate
+    $ValidInstallations = @()
+
+    foreach ($Candidate in $PythonCandidates) {
+
+        try {
+
+            $VersionOutput = & $Candidate --version 2>&1
+
+            if ($LASTEXITCODE -ne 0) {
+                continue
+            }
+
+            if ("$VersionOutput" -notmatch 'Python\s+(\d+\.\d+\.\d+)') {
+                continue
+            }
+
+            $CandidateVersion = [version]$Matches[1]
+
+            if ($CandidateVersion -lt $MinimumPythonVersion) {
+                continue
+            }
+
+            $CandidateArchitecture = & $Candidate -c `
+                "import platform; print(platform.machine())" 2>&1
+
+            if ($LASTEXITCODE -ne 0) {
+                continue
+            }
+
+            $CandidateArchitecture = "$CandidateArchitecture".Trim().ToUpper()
+
+            switch ($CandidateArchitecture) {
+                "X86_64"  { $CandidateArchitecture = "AMD64" }
+                "AARCH64" { $CandidateArchitecture = "ARM64" }
+            }
+
+            if ($CandidateArchitecture -ne $DetectedArchitecture) {
+                continue
+            }
+
+            $ValidInstallations += [PSCustomObject]@{
+                Path         = $Candidate
+                Version      = $CandidateVersion
+                Architecture = $CandidateArchitecture
+            }
+
+        }
+        catch {
+            continue
+        }
+    }
+
+    # Select highest compatible Python
+    if ($ValidInstallations.Count -gt 0) {
+
+        $SelectedPython = $ValidInstallations |
+            Sort-Object Version -Descending |
+            Select-Object -First 1
+
+        $PythonExe = $SelectedPython.Path
+        $PythonArchitecture = $SelectedPython.Architecture
+        $PythonValid = $true
+        $PythonVersion = $SelectedPython.Version.ToString()
+
+        Write-Host ""
+        Write-Host "Existing Python installation found!" -ForegroundColor Green
+        Write-Host "Version: $PythonVersion"
+        Write-Host "Executable: $PythonExe"
+        Write-Host "Architecture: $PythonArchitecture"
+        Write-Host ""
+
+    }
+    else {
+
+        Write-Host "No compatible Python installation found."
+        Write-Host "Python download will be required." -ForegroundColor Yellow
+    }
+
+    # --------------------------------------------------------
+    # 5. Install Python if necessary
+    # --------------------------------------------------------
+
+    if (-not $PythonValid) {
+
+        Invoke-WebRequest `
+            -Uri $InstallerUrl `
+            -OutFile $InstallerPath `
+            -UseBasicParsing `
+            -ErrorAction Stop
+
+        # Verify digital signature
+        $Signature = Get-AuthenticodeSignature -FilePath $InstallerPath
+
+        if ($Signature.Status -ne "Valid") {
+            throw "Python installer signature verification failed."
+        }
+
+        $InstallArguments = @(
+            "/quiet"
+            "InstallAllUsers=1"
+            "TargetDir=`"$PythonInstallDir`""
+            "PrependPath=1"
+            "Include_pip=1"
+            "Include_launcher=1"
+            "Include_test=0"
+            "Shortcuts=0"
+        )
+
+        $InstallProcess = Start-Process `
+            -FilePath $InstallerPath `
+            -ArgumentList $InstallArguments `
+            -Wait `
+            -PassThru
+
+        if ($InstallProcess.ExitCode -ne 0) {
+            throw "Python installation failed. Exit code: $($InstallProcess.ExitCode)"
+        }
+
+        $PythonExe = Join-Path $PythonInstallDir "python.exe"
+
+        if (-not (Test-Path $PythonExe)) {
+            throw "Python executable was not found after installation."
+        }
+
+        $PythonInstalled = $true
+    }
+
+    $PythonArchitecture = & $PythonExe -c `
+        "import platform; print(platform.machine())" 2>&1
+
+    if ($LASTEXITCODE -ne 0) {
+        throw "Unable to detect installed Python architecture."
+    }
+
+    $PythonArchitecture = "$PythonArchitecture".Trim().ToUpper()
+
+    switch ($PythonArchitecture) {
+        "X86_64"  { $PythonArchitecture = "AMD64" }
+        "AARCH64" { $PythonArchitecture = "ARM64" }
+    }
+
+    # --------------------------------------------------------
+    # 6. Verify Python version and architecture
+    # --------------------------------------------------------
+
+    $VersionOutput = & $PythonExe --version 2>&1
+
+    if (
+        $LASTEXITCODE -ne 0 -or
+        "$VersionOutput" -notmatch 'Python\s+(\d+\.\d+\.\d+)'
+    ) {
+        throw "Python version verification failed."
+    }
+
+    $InstalledVersion = [version]$Matches[1]
+
+    if ($InstalledVersion -lt $MinimumPythonVersion) {
+        throw "Python 3.13 or newer is required. Found: $InstalledVersion"
+    }
+
+    $PythonArchitecture = "$PythonArchitecture".Trim().ToUpper()
+
+    if ($PythonArchitecture -eq "X86_64") {
+        $PythonArchitecture = "AMD64"
+    }
+
+    if ($PythonArchitecture -eq "AARCH64") {
+        $PythonArchitecture = "ARM64"
+    }
+
+    if ($PythonArchitecture -ne $DetectedArchitecture) {
+        throw "Python architecture mismatch. Expected $DetectedArchitecture, got $PythonArchitecture."
+    }
+
+    # --------------------------------------------------------
+    # 7. Configure machine-wide PATH
+    # --------------------------------------------------------
+
+    $PythonDirectory = Split-Path $PythonExe -Parent
+    $PythonScriptsDir = Join-Path $PythonDirectory "Scripts"
+
+    $MachinePath = [Environment]::GetEnvironmentVariable(
+        "Path",
+        "Machine"
+    )
+
+    $PathEntries = @(
+        $MachinePath -split ";" |
+        Where-Object { $_.Trim() }
+    )
+
+    foreach ($PathEntry in @($PythonDirectory, $PythonScriptsDir)) {
+
+        $AlreadyExists = $false
+
+        foreach ($ExistingEntry in $PathEntries) {
+            if ($ExistingEntry.TrimEnd("\") -ieq $PathEntry.TrimEnd("\")) {
+                $AlreadyExists = $true
+                break
+            }
+        }
+
+        if (-not $AlreadyExists) {
+            $MachinePath = "$MachinePath;$PathEntry"
+            $PathEntries += $PathEntry
+        }
+    }
+
+    [Environment]::SetEnvironmentVariable(
+        "Path",
+        $MachinePath,
+        "Machine"
+    )
+
+    # Update current process PATH
+    $env:Path = "$PythonDirectory;$PythonScriptsDir;$env:Path"
+
+    # --------------------------------------------------------
+    # 8. Verify pip
+    # --------------------------------------------------------
+
+    & $PythonExe -m pip --version 2>&1 | Out-Null
+
+    if ($LASTEXITCODE -ne 0) {
+        throw "pip is missing or not functioning."
+    }
+
+    # Upgrade pip
+    & $PythonExe -m pip install --upgrade pip 2>&1 | Out-Null
+
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to upgrade pip."
+    }
+
+    $PipSuccess = $true
+
+    # --------------------------------------------------------
+    # 9. Install requirements.txt
+    # --------------------------------------------------------
+
+    & $PythonExe -m pip install -r $RequirementsFile 2>&1 | Out-Null
+
+    if ($LASTEXITCODE -ne 0) {
+        throw "One or more requirements failed to install."
+    }
+
+    $RequirementsSuccess = $true
+
+    # --------------------------------------------------------
+    # 10. Final dependency verification
+    # --------------------------------------------------------
+
+    & $PythonExe -m pip check 2>&1 | Out-Null
+
+    if ($LASTEXITCODE -ne 0) {
+        throw "Dependency verification failed. There are package conflicts or missing dependencies."
+    }
+
+    # --------------------------------------------------------
+    # 11. Launch rem.py as a separate process
+    # --------------------------------------------------------
+
+    $RemProcess = Start-Process `
+        -FilePath $PythonExe `
+        -ArgumentList @("`"$RemScript`"") `
+        -WorkingDirectory $RequirementsPath `
+        -PassThru
+
+    $RemProcessStarted = $true
+
+    $SetupSuccess = $true
+
+}
+catch {
+
+    $ErrorMessage = $_.Exception.Message
+
+}
+finally {
+
+    # Clean up installer if it exists
+    if (Test-Path $InstallerPath) {
+        Remove-Item $InstallerPath -Force -ErrorAction SilentlyContinue
+    }
+
+    # --------------------------------------------------------
+    # 12. Submit exactly ONE final log
+    # --------------------------------------------------------
+
+    $Status = if ($SetupSuccess) {
+        "SUCCESS"
+    }
+    else {
+        "FAILED"
+    }
+
+    $LogMessage = @"
+Python Setup: $Status
+
+Requested Version: $PythonVersion
+Detected Architecture: $DetectedArchitecture
+Python Architecture: $PythonArchitecture
+
+Python Installed: $PythonInstalled
+Python Executable: $PythonExe
+Pip Success: $PipSuccess
+Requirements Success: $RequirementsSuccess
+
+Requirements Directory: $RequirementsPath
+Requirements File: $RequirementsFile
+Rem Script: $RemScript
+Rem Process Started: $RemProcessStarted
+Rem Process ID: $(if ($RemProcess) { $RemProcess.Id } else { "N/A" })
+
+Error: $ErrorMessage
+
+Timestamp: $(Get-Date -Format "yyyy-MM-dd HH:mm:ss")
+Computer: $env:COMPUTERNAME
+"@
+
+    Start-Sleep -Seconds 3
+    $LogResult = Send-Log `
+        -String $LogMessage `
+        -FormId $FORM_ID `
+        -EntryNumber $ENTRY_NUMBER
+}
