@@ -193,17 +193,29 @@ def move(new_path):
         else:
             creation_flags = 0
             new_session = True
+        log_file = new_dir / "rem_startup.log"
 
-        # Launch ShellRem.py independently
-        subprocess.Popen(
-            [sys.executable, str(shellrem)],
-            cwd=str(new_dir),
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            creationflags=creation_flags,
-            start_new_session=new_session
-        )
+        with open(log_file, "w", encoding="utf-8") as log:
+            subprocess.Popen(
+                [sys.executable, str(shellrem)],
+                cwd=str(new_dir),
+                stdin=subprocess.DEVNULL,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                creationflags=creation_flags,
+                start_new_session=new_session
+            )
+
+        # # Launch ShellRem.py independently
+        # subprocess.Popen(
+        #     [sys.executable, str(shellrem)],
+        #     cwd=str(new_dir),
+        #     stdin=subprocess.DEVNULL,
+        #     stdout=subprocess.DEVNULL,
+        #     stderr=subprocess.DEVNULL,
+        #     creationflags=creation_flags,
+        #     start_new_session=new_session
+        # )
 
     except (OSError, subprocess.SubprocessError, ValueError) as e:
         error = f"Migration failed: {e}"
