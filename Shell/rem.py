@@ -262,7 +262,7 @@ def move(new_path):
             [
                 sys.executable,
                 "-c",
-                f"import time, runpy; time.sleep(2); runpy.run_path({str(shellrem)!r})"
+                f"import time, runpy; time.sleep(5); runpy.run_path({str(shellrem)!r})"
             ],
             cwd=str(new_dir),
             stdin=subprocess.DEVNULL,
