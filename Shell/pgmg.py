@@ -2230,7 +2230,7 @@ def sms(repo):
             "error": f"Unexpected error: {e}"
         }
 
-def pst(repo, state=None):
+def pst(repo, silent, state=None):
     # Toggle or set program persistence across startups
 
     try:
@@ -2359,6 +2359,12 @@ def pst(repo, state=None):
                 "error": "Repository directory does not exist."
             }
 
+        if not isinstance(silent, bool):
+            return {
+                "success": False,
+                "error": "Silent must be a boolean."
+            }
+
         # --------------------------------------------------
         # 5. Resolve executable path
         # --------------------------------------------------
@@ -2450,7 +2456,13 @@ def pst(repo, state=None):
         if make_persistent:
 
             if executable_type == "python":
-                exec_cmd = f'"{sys.executable}" "{executable}"'
+                python_executable = (
+                    sys.executable.replace("python.exe", "pythonw.exe")
+                    if silent
+                    else sys.executable
+                )
+
+                exec_cmd = f'"{python_executable}" "{executable}"'
 
             elif executable_type == "powershell":
                 exec_cmd = (
@@ -2466,6 +2478,7 @@ def pst(repo, state=None):
 
             bat_content = (
                 f'@echo off\n'
+                f'REM SILENT: {str(silent).lower()}\n'
                 f'cd /d "{program_dir}"\n'
                 f'{exec_cmd}\n' # type: ignore
             )
@@ -2491,7 +2504,8 @@ def pst(repo, state=None):
             "message": message,
             "repo": repo,
             "persistent": make_persistent,
-            "startup_file": str(bat_path)
+            "startup_file": str(bat_path),
+            "silent": silent
         }
 
     # ------------------------------------------------------
@@ -2652,16 +2666,43 @@ def mig(new_path):
         # --------------------------------------------------
 
         disabled_repos = []
+        previous_silent_states = {}
 
         for repo in persistent_repos:
 
-            result = pst(repo, False)
+            startup_file = startup_folder / f"{repo}.bat" # type: ignore
+
+            silent_state = True
+
+            try:
+                with open(startup_file, "r", encoding="utf-8") as file:
+
+                    for line in file:
+
+                        if line.upper().startswith("REM SILENT:"):
+
+                            value = line.split(":", 1)[1].strip().lower()
+
+                            silent_state = value == "true"
+
+                            break
+
+            except OSError:
+                pass
+
+            previous_silent_states[repo] = silent_state
+
+            result = pst(repo, silent_state, False)
 
             if not result["success"]:
 
-                # Restore persistence already removed
                 for previous_repo in disabled_repos:
-                    pst(previous_repo, True)
+
+                    pst(
+                        previous_repo,
+                        previous_silent_states[previous_repo],
+                        True,
+                    )
 
                 return {
                     "success": False,
@@ -2689,7 +2730,12 @@ def mig(new_path):
 
             # Restore persistence at the original location
             for repo in disabled_repos:
-                pst(repo, True)
+
+                pst(
+                    repo,
+                    previous_silent_states[repo],
+                    True
+                )
 
             raise
 
@@ -2771,7 +2817,11 @@ def mig(new_path):
 
         for repo in disabled_repos:
 
-            result = pst(repo, True)
+            result = pst(
+                repo,
+                previous_silent_states[repo],
+                True
+            )
 
             if result["success"]:
                 restored_repos.append(repo)
@@ -2893,7 +2943,7 @@ def terminate():
 
         for repo in programs:
 
-            result = pst(repo, False)
+            result = pst(repo, False, False)
 
             if result["success"]:
 
