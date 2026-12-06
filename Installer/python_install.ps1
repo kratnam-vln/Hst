@@ -329,12 +329,12 @@ function Set-PythonPersistence {
             $WorkingDirectory = Split-Path -Parent $PythonPath
             $QuotedDirectory = '"' + $WorkingDirectory + '"'
 
-            $Pythonw = $QuotedPython -replace 'python\.exe$', 'pythonw.exe'
+            $Pythonw = $QuotedPython -replace 'python\.exe"$', 'pythonw.exe"'
 
             $BatContent = @"
 @echo off
 cd /d $QuotedDirectory
-start "" "$Pythonw" "$QuotedScript"
+start "" $Pythonw $QuotedScript
 exit
 "@
 
