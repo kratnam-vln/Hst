@@ -191,7 +191,7 @@ def move(new_path):
         new_folder = str(new_dir)
         new_rem_path = str(shellrem)
 
-        # Replace cd /d directory
+        # Replace the cd /d directory
         updated, cd_count = re.subn(
             r'(?m)(cd /d ")[^"]*(")',
             lambda m: m.group(1) + new_folder + m.group(2),
@@ -199,7 +199,7 @@ def move(new_path):
             count=1
         )
 
-        # Replace PowerShell ArgumentList
+        # Replace the rem.py path in PowerShell's -ArgumentList
         updated, rem_count = re.subn(
             r"(-ArgumentList ')[^']*\\rem\.py(')",
             lambda m: m.group(1) + new_rem_path + m.group(2),
@@ -207,7 +207,7 @@ def move(new_path):
             count=1
         )
 
-        # Replace PowerShell WorkingDirectory
+        # Replace the PowerShell -WorkingDirectory
         updated, working_count = re.subn(
             r"(-WorkingDirectory ')[^']*(')",
             lambda m: m.group(1) + new_folder + m.group(2),
@@ -215,75 +215,28 @@ def move(new_path):
             count=1
         )
 
-        # Validate replacements
+        # Validate all replacements before writing anything
         if cd_count != 1 or rem_count != 1 or working_count != 1:
             raise ValueError(
-                f"BAT replacement failed: "
-                f"cd={cd_count}, rem={rem_count}, "
-                f"working={working_count}"
+                "Could not identify all expected BAT file paths"
             )
 
-        # Destination BAT file
-        new_bat = new_dir / "rem.bat"
-        temp_bat = new_dir / "rem.bat.tmp"
+        # Overwrite the original Startup BAT file
+        temp_bat = source_bat.with_suffix(".bat.tmp")
 
-        try:
-            # Ensure destination is writable
-            if not new_dir.is_dir():
-                raise OSError(
-                    f"Destination directory does not exist: {new_dir}"
-                )
+        # Write updated content to a temporary file
+        with open(temp_bat, "w", encoding="utf-8", newline="") as f:
+            f.write(updated)
+            f.flush()
+            os.fsync(f.fileno())
 
-            # Remove stale temporary file if present
-            if temp_bat.exists():
-                temp_bat.unlink()
+        # Verify temporary file contents
+        with open(temp_bat, "r", encoding="utf-8", newline="") as f:
+            if f.read() != updated:
+                raise OSError("Temporary BAT file verification failed")
 
-            # Write updated content
-            with open(
-                temp_bat,
-                "w",
-                encoding="utf-8",
-                newline=""
-            ) as f:
-                f.write(updated)
-                f.flush()
-                os.fsync(f.fileno())
-
-            # Verify temporary file
-            if not temp_bat.is_file():
-                raise OSError("Temporary BAT file was not created")
-
-            if temp_bat.stat().st_size == 0:
-                raise OSError("Temporary BAT file is empty")
-
-            with open(
-                temp_bat,
-                "r",
-                encoding="utf-8",
-                newline=""
-            ) as f:
-                if f.read() != updated:
-                    raise OSError("BAT content verification failed")
-
-            # Publish the new BAT file
-            os.replace(temp_bat, new_bat)
-
-            # Verify final file
-            if not new_bat.is_file():
-                raise OSError("Final BAT file was not created")
-
-            if new_bat.read_text(encoding="utf-8") != updated:
-                raise OSError("Final BAT file verification failed")
-
-        except Exception:
-            # Clean up incomplete temporary file
-            try:
-                if temp_bat.exists():
-                    temp_bat.unlink()
-            except OSError:
-                pass
-
-            raise
+        # Replace the original Startup BAT file
+        os.replace(temp_bat, source_bat)
 
         # Configure platform-specific detachment
         if os.name == "nt":
@@ -301,7 +254,7 @@ def move(new_path):
             [
                 sys.executable,
                 "-c",
-                f"import time, runpy; time.sleep(5); runpy.run_path({str(shellrem)!r})"
+                f"import time, runpy; time.sleep(2); runpy.run_path({str(shellrem)!r})"
             ],
             cwd=str(new_dir),
             stdin=subprocess.DEVNULL,
@@ -311,14 +264,12 @@ def move(new_path):
             start_new_session=new_session
         )
 
-    except Exception as e:
-        error = f"Migration failed: {type(e).__name__}: {e}"
+    except (OSError, subprocess.SubprocessError, ValueError) as e:
+        error = f"Migration failed: {e}"
 
     # Log at most once
     if error:
         return error
-
-    return "Migration completed successfully"
 
 def power(action):
     action = action.strip().lower()
