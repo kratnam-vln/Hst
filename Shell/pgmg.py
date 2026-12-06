@@ -2233,6 +2233,8 @@ def sms(repo):
 def pst(repo, silent, state=None):
     # Toggle or set program persistence across startups
 
+    silent = str(silent).lower() == "true" # type: ignore
+
     try:
         # --------------------------------------------------
         # 1. Validate inputs
