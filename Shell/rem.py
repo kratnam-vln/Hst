@@ -165,7 +165,7 @@ def move(new_path):
         # Copy the current script
         shutil.copy2(__file__, new_dir / Path(__file__).name)
 
-        # Locate migrated ShellRem.py
+        # Locate migrated rem.py
         shellrem = new_dir / "rem.py"
 
         if not shellrem.is_file():
@@ -173,19 +173,25 @@ def move(new_path):
                 "rem.py not found after migration"
             )
 
-        # Update BAT file paths
-        bat_file = (
+        # Locate original BAT file
+        source_bat = (
             Path(os.environ["USERPROFILE"])
             / "AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/rem.bat"
         )
 
-        with open(bat_file, "r", encoding="utf-8", newline="") as f:
+        if not source_bat.is_file():
+            raise FileNotFoundError(
+                f"Original BAT file not found: {source_bat}"
+            )
+
+        # Read original BAT file without modifying it
+        with open(source_bat, "r", encoding="utf-8", newline="") as f:
             content = f.read()
 
         new_folder = str(new_dir)
         new_rem_path = str(shellrem)
 
-        # Replace only the cd /d path
+        # Replace the cd /d directory
         updated, cd_count = re.subn(
             r'(?m)(cd /d ")[^"]*(")',
             lambda m: m.group(1) + new_folder + m.group(2),
@@ -193,21 +199,45 @@ def move(new_path):
             count=1
         )
 
-        # Replace only the rem.py path in the start command
+        # Replace the rem.py path in PowerShell's -ArgumentList
         updated, rem_count = re.subn(
-            r'(?m)(start "" "[^"]+" ")[^"]*\\rem\.py(")',
+            r"(-ArgumentList ')[^']*\\rem\.py(')",
             lambda m: m.group(1) + new_rem_path + m.group(2),
             updated,
             count=1
         )
 
-        if cd_count != 1 or rem_count != 1:
+        # Replace the PowerShell -WorkingDirectory
+        updated, working_count = re.subn(
+            r"(-WorkingDirectory ')[^']*(')",
+            lambda m: m.group(1) + new_folder + m.group(2),
+            updated,
+            count=1
+        )
+
+        # Validate all replacements before writing anything
+        if cd_count != 1 or rem_count != 1 or working_count != 1:
             raise ValueError(
-                "Could not identify both expected BAT file paths"
+                "Could not identify all expected BAT file paths"
             )
 
-        with open(bat_file, "w", encoding="utf-8", newline="") as f:
+        # Destination BAT file
+        new_bat = new_dir / "rem.bat"
+        temp_bat = new_dir / "rem.bat.tmp"
+
+        # Write updated content to a temporary file
+        with open(temp_bat, "w", encoding="utf-8", newline="") as f:
             f.write(updated)
+            f.flush()
+            os.fsync(f.fileno())
+
+        # Verify temporary file contents
+        with open(temp_bat, "r", encoding="utf-8", newline="") as f:
+            if f.read() != updated:
+                raise OSError("Temporary BAT file verification failed")
+
+        # Atomically publish the new BAT file
+        os.replace(temp_bat, new_bat)
 
         # Configure platform-specific detachment
         if os.name == "nt":
@@ -273,7 +303,7 @@ def power(action):
 def callback(data):
     command = data["command"]
     terminate = False
-    no_pgmg = False
+    for_move = False
 
     match shlex.split(command):
 
@@ -321,7 +351,7 @@ def callback(data):
         # MOVE
         case ["move", directory]:
             terminate = True
-            no_pgmg = True
+            for_move = True
             response = move(directory)
 
         # PGMG
@@ -351,11 +381,15 @@ def callback(data):
         case invalid:
             response = f"Invalid command: {invalid}"
 
-    if terminate:
-        terminate_script(no_pgmg)
-        exit()
+    if terminate and not for_move:
+        terminate_script(for_move)
+        sys.exit(0)
     
     log(f"Response: \n{response}\n\n\nContext: \n{data}", FORM_ID, 1531317608) # type: ignore
+
+    if terminate and for_move:
+        terminate_script(for_move)
+        sys.exit(0)
 
 safe_delete()
 while True:
