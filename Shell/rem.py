@@ -292,8 +292,7 @@ def callback(data):
         case ["move", directory]:
             terminate = True
             no_pgmg = True
-            response = f"Moving script to: {directory}"
-            move(directory)
+            response = move(directory)
 
         # PGMG
         case ["pgmg", target, *args] if target in HANDLERS["PGMG"]:
