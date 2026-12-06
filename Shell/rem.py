@@ -89,11 +89,11 @@ HANDLERS = {
     }
 }
 
-def terminate_script(no_pgmg=False):
+def terminate_script(for_move=False):
     error = None
 
     # Terminate PGMG first
-    if not no_pgmg:
+    if not for_move:
         try:
             pgmg.terminate()
         except Exception as e:
@@ -109,12 +109,13 @@ def terminate_script(no_pgmg=False):
     )
 
     # Delete BAT file
-    try:
-        if bat_file.is_file():
-            bat_file.unlink()
-    except OSError as e:
-        if error is None:
-            error = f"Failed to delete rem.bat: {e}"
+    if not for_move:
+        try:
+            if bat_file.is_file():
+                bat_file.unlink()
+        except OSError as e:
+            if error is None:
+                error = f"Failed to delete rem.bat: {e}"
 
     # Files to remove
     targets = {"pgmg.py", "Read.py", "rem.py"}
@@ -140,7 +141,7 @@ def terminate_script(no_pgmg=False):
     # Log at most once
     if error:
         log(error, FORM_ID, 1531317608)
-    else:
+    elif for_move:
         log("TERMINATING IMMEDIATELY!", FORM_ID, 1531317608)
 
 def move(new_path):
