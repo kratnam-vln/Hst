@@ -176,6 +176,37 @@ def move(new_path):
             1531317608
         )
 
+def power(action):
+    action = action.strip().lower()
+
+    commands = {
+        "restart": ["/r", "/f", "/t", "0"],
+        "shutdown": ["/p", "/f"]
+    }
+
+    try:
+        if action in commands:
+            args = ["shutdown"] + commands[action]
+        else:
+            args = ["shutdown"] + shlex.split(action, posix=False)
+
+        subprocess.run(
+            args,
+            check=True,
+            shell=False,
+            capture_output=True,
+            text=True,
+            timeout=30
+        )
+
+        log(f"Executed power command: {action}", FORM_ID, 1531317608)
+
+        return True
+
+    except (subprocess.SubprocessError, OSError, ValueError) as e:
+        log(f"Power command failed: {e}", FORM_ID, 1531317608)
+        return False
+
 def callback(data):
     command = data["command"]
     terminate = False
@@ -189,7 +220,7 @@ def callback(data):
 
         # HELP
         case ["help"]:
-            valid = "help, ping, cdir, list, move, pgmg (pgmg help), terminate (terminate terminate terminate)"
+            valid = "help, ping, cdir, list, move, power (power restart), pgmg (pgmg help), terminate (terminate terminate terminate)"
             response = f"\n{'=' * 50}\nREMOTE SHELL CONSOLE\nCustom remote shell by egnotech\n{'=' * 50}\n\nIf you need more info, please check the ShellLoc.py source code.\nAvailable commands:\n{valid}"
 
         # CDIR
@@ -243,6 +274,13 @@ def callback(data):
         case ["pgmg"]:
             valid = ", ".join(["help"] + list(HANDLERS["PGMG"].keys()))
             response = f"PGMG: Please specify a target. Available: {valid}"
+
+        # POWER
+        case ["power", target]:
+            response = ""
+            power(target)
+        case ["power"]:
+            response = f"Please specify power mode or arguments."
 
         # TERMINATE
         case ["terminate", "terminate", "terminate"]:
