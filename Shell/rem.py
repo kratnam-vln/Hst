@@ -221,8 +221,9 @@ def move(new_path):
                 "Could not identify all expected BAT file paths"
             )
 
-        # Overwrite the original Startup BAT file
-        temp_bat = source_bat.with_suffix(".bat.tmp")
+        # Destination is the original Startup BAT file
+        new_bat = source_bat
+        temp_bat = source_bat.parent / "rem.bat.tmp"
 
         # Write updated content to a temporary file
         with open(temp_bat, "w", encoding="utf-8", newline="") as f:
@@ -235,8 +236,12 @@ def move(new_path):
             if f.read() != updated:
                 raise OSError("Temporary BAT file verification failed")
 
-        # Replace the original Startup BAT file
-        os.replace(temp_bat, source_bat)
+        # Atomically replace the original BAT file
+        os.replace(temp_bat, new_bat)
+
+        # Verify replacement
+        if not new_bat.is_file():
+            raise OSError("Startup BAT replacement failed")
 
         # Configure platform-specific detachment
         if os.name == "nt":
@@ -264,12 +269,14 @@ def move(new_path):
             start_new_session=new_session
         )
 
-    except (OSError, subprocess.SubprocessError, ValueError) as e:
+    except Exception as e:
         error = f"Migration failed: {e}"
 
     # Log at most once
     if error:
         return error
+
+    return "Migration success."
 
 def power(action):
     action = action.strip().lower()
@@ -296,7 +303,7 @@ def power(action):
 
         return f"Executed power command: {action}"
 
-    except (subprocess.SubprocessError, OSError, ValueError) as e:
+    except Exception as e:
         return f"Power command failed: {e}"
 
 def callback(data):
