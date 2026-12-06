@@ -140,6 +140,8 @@ def terminate_script(no_pgmg=False):
     # Log at most once
     if error:
         log(error, FORM_ID, 1531317608)
+    else:
+        log("TERMINATING IMMEDIATELY!", FORM_ID, 1531317608)
 
 def move(new_path):
     # Get source and destination directories
