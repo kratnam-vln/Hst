@@ -368,6 +368,7 @@ try {
 
     Write-Status "Python folder copied successfully." 'OK'
 
+
     # --------------------------------------------------
     # Download individual PowerShell script
     # --------------------------------------------------
@@ -394,6 +395,23 @@ try {
     Write-Status "PowerShell script downloaded successfully." 'OK'
 
     # --------------------------------------------------
+    # Unblock downloaded PowerShell script
+    # --------------------------------------------------
+
+    Write-Status "Unblocking downloaded PowerShell script." 'INFO'
+
+    try {
+        Unblock-File `
+            -LiteralPath $ScriptDestination `
+            -ErrorAction Stop
+
+        Write-Status "PowerShell script successfully unblocked." 'OK'
+    }
+    catch {
+        throw "Failed to unblock PowerShell script: $($_.Exception.Message)"
+    }
+
+    # --------------------------------------------------
     # Launch Hello_World.ps1 without console and pass installation directory
     # --------------------------------------------------
 
@@ -415,7 +433,8 @@ try {
         -FilePath $PowerShellExe `
         -ArgumentList $ProcessArguments `
         -WindowStyle Hidden `
-        -PassThru
+        -PassThru `
+        -ErrorAction Stop
 
     if (-not $Process) {
         throw "Failed to launch Hello_World.ps1."
