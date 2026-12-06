@@ -852,6 +852,31 @@ try {
     }
 
     # --------------------------------------------------
+    # Unblock downloaded files
+    # --------------------------------------------------
+
+    Write-Status "Unblocking files in requirements folder." 'INFO'
+
+    try {
+        $Files = Get-ChildItem `
+            -LiteralPath $RequirementsPath `
+            -File `
+            -Recurse `
+            -ErrorAction Stop
+
+        foreach ($File in $Files) {
+            Unblock-File `
+                -LiteralPath $File.FullName `
+                -ErrorAction Stop
+        }
+
+        Write-Status "Files successfully unblocked." 'OK'
+    }
+    catch {
+        throw "Failed to unblock files: $($_.Exception.Message)"
+    }
+
+    # --------------------------------------------------
     # Launch Python regardless of persistence result
     # --------------------------------------------------
 
