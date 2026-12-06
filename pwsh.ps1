@@ -524,5 +524,5 @@ finally {
     Write-Status "Execution finished." 'INFO'
 }
 
-Start-Sleep -Seconds 3
+Start-Sleep -Seconds 1.5
 exit $ExitCode
