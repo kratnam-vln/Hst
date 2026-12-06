@@ -239,10 +239,10 @@ def power(action):
             timeout=30
         )
 
-        return "Executed power command: {action}"
+        return f"Executed power command: {action}"
 
     except (subprocess.SubprocessError, OSError, ValueError) as e:
-        return "Power command failed: {e}"
+        return f"Power command failed: {e}"
 
 def callback(data):
     command = data["command"]
