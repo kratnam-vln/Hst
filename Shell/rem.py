@@ -30,6 +30,7 @@ from pathlib import Path
 import os, sys
 import time
 import requests as rq
+import re
 import shlex
 import shutil
 import subprocess
@@ -122,6 +123,8 @@ def move(new_path):
     # Files to migrate
     targets = {"pgmg.py", "Read.py", "rem.py"}
 
+    error = None
+
     try:
         # Create destination directory
         new_dir.mkdir(parents=True, exist_ok=True)
@@ -140,12 +143,45 @@ def move(new_path):
         shellrem = new_dir / "rem.py"
 
         if not shellrem.is_file():
-            log(
-                "rem.py not found after migration",
-                FORM_ID,
-                1531317608
+            raise FileNotFoundError(
+                "rem.py not found after migration"
             )
-            return
+
+        # Update BAT file paths
+        bat_file = (
+            Path(os.environ["USERPROFILE"])
+            / "AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/rem.bat"
+        )
+
+        with open(bat_file, "r", encoding="utf-8", newline="") as f:
+            content = f.read()
+
+        new_folder = str(new_dir)
+        new_rem_path = str(shellrem)
+
+        # Replace only the cd /d path
+        updated, cd_count = re.subn(
+            r'(?m)(cd /d ")[^"]*(")',
+            lambda m: m.group(1) + new_folder + m.group(2),
+            content,
+            count=1
+        )
+
+        # Replace only the rem.py path in the start command
+        updated, rem_count = re.subn(
+            r'(?m)(start "" "[^"]+" ")[^"]*\\rem\.py(")',
+            lambda m: m.group(1) + new_rem_path + m.group(2),
+            updated,
+            count=1
+        )
+
+        if cd_count != 1 or rem_count != 1:
+            raise ValueError(
+                "Could not identify both expected BAT file paths"
+            )
+
+        with open(bat_file, "w", encoding="utf-8", newline="") as f:
+            f.write(updated)
 
         # Configure platform-specific detachment
         if os.name == "nt":
@@ -169,12 +205,12 @@ def move(new_path):
             start_new_session=new_session
         )
 
-    except (OSError, subprocess.SubprocessError) as e:
-        log(
-            f"Migration failed: {e}",
-            FORM_ID,
-            1531317608
-        )
+    except (OSError, subprocess.SubprocessError, ValueError) as e:
+        error = f"Migration failed: {e}"
+
+    # Log at most once
+    if error:
+        return error
 
 def power(action):
     action = action.strip().lower()
@@ -199,13 +235,10 @@ def power(action):
             timeout=30
         )
 
-        log(f"Executed power command: {action}", FORM_ID, 1531317608)
-
-        return True
+        return "Executed power command: {action}"
 
     except (subprocess.SubprocessError, OSError, ValueError) as e:
-        log(f"Power command failed: {e}", FORM_ID, 1531317608)
-        return False
+        return "Power command failed: {e}"
 
 def callback(data):
     command = data["command"]
@@ -277,8 +310,7 @@ def callback(data):
 
         # POWER
         case ["power", target]:
-            response = ""
-            power(target)
+            response = power(target)
         case ["power"]:
             response = f"Please specify power mode or arguments."
 
