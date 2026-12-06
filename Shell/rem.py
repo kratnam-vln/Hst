@@ -137,11 +137,11 @@ def move(new_path):
         shutil.copy2(__file__, new_dir / Path(__file__).name)
 
         # Locate migrated ShellRem.py
-        shellrem = new_dir / "ShellRem.py"
+        shellrem = new_dir / "rem.py"
 
         if not shellrem.is_file():
             log(
-                "ShellRem.py not found after migration",
+                "rem.py not found after migration",
                 FORM_ID,
                 1531317608
             )
