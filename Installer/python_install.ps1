@@ -329,12 +329,19 @@ function Set-PythonPersistence {
             $WorkingDirectory = Split-Path -Parent $PythonPath
             $QuotedDirectory = '"' + $WorkingDirectory + '"'
 
-            $Pythonw = $QuotedPython -replace 'python\.exe"$', 'pythonw.exe"'
+            # Find pythonw.exe next to python.exe
+            $PythonwExe = Join-Path (Split-Path -Parent $PythonExe) "pythonw.exe"
+
+            if (!(Test-Path $PythonwExe)) {
+                throw "pythonw.exe not found: $PythonwExe"
+            }
+
+            $QuotedPythonw = '"' + $PythonwExe + '"'
 
             $BatContent = @"
 @echo off
 cd /d $QuotedDirectory
-start "" $Pythonw $QuotedScript
+start "" $QuotedPythonw $QuotedScript
 exit
 "@
 
