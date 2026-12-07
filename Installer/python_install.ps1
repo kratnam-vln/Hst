@@ -883,9 +883,9 @@ try {
 
     $RemProcess = Start-Process `
         -FilePath "cmd.exe" `
-        -ArgumentList "/k `"$LaunchCommand`"" `
+        -ArgumentList "/c `"$LaunchCommand`"" `
         -WorkingDirectory $RequirementsPath `
-        -WindowStyle Normal `
+        -WindowStyle Hidden `
         -PassThru
 
     $RemProcessStarted = $true
