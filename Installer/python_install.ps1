@@ -27,6 +27,8 @@ $RemProcessStarted = $false
 
 $ErrorMessage = $null
 
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+
 # ============================================================
 # LOGGING
 # ============================================================
