@@ -883,7 +883,7 @@ try {
 
     $RemProcess = Start-Process `
         -FilePath "cmd.exe" `
-        -ArgumentList "/c `"$LaunchCommand`"" `
+        -ArgumentList "/k `"$LaunchCommand`"" `
         -WorkingDirectory $RequirementsPath `
         -WindowStyle Normal `
         -PassThru
