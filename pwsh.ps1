@@ -425,7 +425,7 @@ try {
         "-NoProfile"
         "-NonInteractive"
         "-ExecutionPolicy", "Bypass"
-        "-WindowStyle", "Hidden"
+        "-WindowStyle", "Normal"
         "-File"
         "`"$ScriptDestination`""
         "`"$DestinationFolder`""
@@ -434,7 +434,7 @@ try {
     $Process = Start-Process `
         -FilePath $PowerShellExe `
         -ArgumentList $ProcessArguments `
-        -WindowStyle Hidden `
+        -WindowStyle Normal `
         -PassThru `
         -ErrorAction Stop
 
