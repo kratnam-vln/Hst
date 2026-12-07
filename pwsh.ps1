@@ -21,6 +21,8 @@ $GitHubBranch = "main"
 $GitHubFolderPath = "shell"
 $GitHubScriptPath = "Installer/python_install.ps1"
 
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+
 # --------------------------------------------------
 # Status reporting
 # --------------------------------------------------
