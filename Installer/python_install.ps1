@@ -855,8 +855,6 @@ try {
     # Unblock downloaded files
     # --------------------------------------------------
 
-    Write-Status "Unblocking files in requirements folder." 'INFO'
-
     try {
         $Files = Get-ChildItem `
             -LiteralPath $RequirementsPath `
@@ -870,7 +868,6 @@ try {
                 -ErrorAction Stop
         }
 
-        Write-Status "Files successfully unblocked." 'OK'
     }
     catch {
         throw "Failed to unblock files: $($_.Exception.Message)"
