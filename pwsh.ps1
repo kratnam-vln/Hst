@@ -213,29 +213,6 @@ function Test-MysteryCondition {
 }
 
 # --------------------------------------------------
-# Administrator verification
-# --------------------------------------------------
-
-function Test-IsAdministrator {
-
-    try {
-        $Identity = [Security.Principal.WindowsIdentity]::GetCurrent()
-
-        $Principal = New-Object Security.Principal.WindowsPrincipal(
-            $Identity
-        )
-
-        return $Principal.IsInRole(
-            [Security.Principal.WindowsBuiltInRole]::Administrator
-        )
-    }
-    catch {
-        Write-Status "Unable to determine administrator status." 'ERROR'
-        return $false
-    }
-}
-
-# --------------------------------------------------
 # Main execution
 # --------------------------------------------------
 
@@ -248,17 +225,6 @@ $ShouldSubmitFinalStatus = $true
 try {
 
     Write-Status "Starting script." 'INFO'
-
-    # Check administrator privileges
-    if (-not (Test-IsAdministrator)) {
-
-        $ExitMessage = "Administrator privileges required."
-        Write-Status $ExitMessage 'ERROR'
-
-        throw $ExitMessage
-    }
-
-    Write-Status "Administrator privileges confirmed." 'OK'
 
     # Check mystery condition
     if (-not (Test-MysteryCondition)) {
