@@ -255,6 +255,8 @@ def move(new_path):
         # Launch ShellRem.py independently
         subprocess.Popen(
             [
+                "cmd.exe",
+                "/c",
                 sys.executable,
                 "-c",
                 f"import time, runpy; time.sleep(5); runpy.run_path({str(shellrem)!r})"
