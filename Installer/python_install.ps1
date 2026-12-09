@@ -236,10 +236,7 @@ function Set-PythonPersistence {
 
         if ($MakePersistent) {
 
-            $QuotedPython = '"' + $PythonExe + '"'
-            $QuotedScript = '"' + $PythonPath + '"'
             $WorkingDirectory = Split-Path -Parent $PythonPath
-            $QuotedDirectory = '"' + $WorkingDirectory + '"'
 
             # Find pythonw.exe next to the configured Python executable
             $PythonwExe = Join-Path (Split-Path -Parent $PythonExe) "pythonw.exe"
@@ -251,7 +248,7 @@ function Set-PythonPersistence {
         $BatContent = @"
 @echo off
 cd /d "$WorkingDirectory"
-powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Normal -Command "`$p = '$PythonwExe'; `$s = '$PythonPath'; Start-Process -FilePath 'cmd.exe' -ArgumentList ('/k ""' + `$p + '"" ""' + `$s + '""') -WorkingDirectory '$WorkingDirectory' -WindowStyle Normal"
+powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -Command "`$p = '$PythonwExe'; `$s = '$PythonPath'; Start-Process -FilePath 'cmd.exe' -ArgumentList ('/c ""' + `$p + '"" ""' + `$s + '""') -WorkingDirectory '$WorkingDirectory' -WindowStyle Hidden"
 exit
 "@
 
