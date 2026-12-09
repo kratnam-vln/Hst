@@ -830,7 +830,7 @@ def run(repo, silent=True):
             if sys.platform == "win32":
 
                 creation_flags = (
-                    subprocess.DETACHED_PROCESS |
+                    subprocess.CREATE_NO_WINDOW |
                     subprocess.CREATE_NEW_PROCESS_GROUP
                 )
 
