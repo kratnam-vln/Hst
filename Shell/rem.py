@@ -197,10 +197,10 @@ def move(new_path):
             count=1
         )
 
-        # Replace the rem.py path in PowerShell's -ArgumentList
+        # Replace the rem.py path inside cmd.exe's -ArgumentList
         updated, rem_count = re.subn(
-            r"(-ArgumentList ')[^']*\\rem\.py(')",
-            lambda m: m.group(1) + new_rem_path + m.group(2),
+            r'(-ArgumentList .*?)(rem\.py)(?=[\'"])',
+            lambda m: m.group(1) + new_rem_path,
             updated,
             count=1
         )
@@ -216,7 +216,8 @@ def move(new_path):
         # Validate all replacements before writing anything
         if cd_count != 1 or rem_count != 1 or working_count != 1:
             raise ValueError(
-                "Could not identify all expected BAT file paths"
+                "Could not identify all expected BAT file paths "
+                f"(cd={cd_count}, rem={rem_count}, working={working_count})"
             )
 
         # Destination is the original Startup BAT file
