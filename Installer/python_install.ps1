@@ -248,8 +248,6 @@ function Set-PythonPersistence {
                 throw "pythonw.exe not found: $PythonwExe"
             }
 
-            $QuotedPythonw = '"' + $PythonwExe + '"'
-
             $BatContent = @"
 @echo off
 cd /d $QuotedDirectory
