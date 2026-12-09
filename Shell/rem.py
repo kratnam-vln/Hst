@@ -152,7 +152,9 @@ def move(new_path):
         # Create destination directory
         new_dir.mkdir(parents=True, exist_ok=True)
 
-        pgmg.mig(new_dir / "Programs")
+        mig_success = pgmg.mig(new_dir / "Programs")
+        if mig_success["success"] == False:
+            raise Exception(mig_success)
 
         # Copy required files
         for filename in targets:
