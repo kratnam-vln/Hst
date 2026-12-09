@@ -357,9 +357,10 @@ def callback(data):
 
         # MOVE
         case ["move", directory]:
-            terminate = True
-            for_move = True
             response = move(directory)
+            if response == "Migration success.":
+                terminate = True
+                for_move = True
 
         # PGMG
         case ["pgmg", target, *args] if target in HANDLERS["PGMG"]:
