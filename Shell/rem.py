@@ -251,6 +251,8 @@ def move(new_path):
             creation_flags = 0
             new_session = True
 
+        pgmg.mig(new_folder)
+
         # Launch ShellRem.py independently
         subprocess.Popen(
             [
