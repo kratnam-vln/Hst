@@ -103,7 +103,10 @@ function Set-PythonPersistence {
         [Parameter(Mandatory = $true, Position = 0)]
         [string]$PythonPath,
 
-        [Parameter(Position = 1)]
+        [Parameter(Mandatory = $true, Position = 1)]
+        [string]$PythonExe,
+
+        [Parameter(Position = 2)]
         [Nullable[bool]]$State = $null
     )
 
@@ -153,142 +156,41 @@ function Set-PythonPersistence {
         }
 
         # --------------------------------------------------------
-        # 4. Find existing compatible Python installation
+        # 4. Validate supplied Python executable
         # --------------------------------------------------------
 
-        $PythonValid = $false
-        $PythonCandidates = @()
-
-        # Check standard Python commands
-        foreach ($CommandName in @("python.exe", "python3.exe")) {
-
-            $Commands = Get-Command $CommandName `
-                -All -ErrorAction SilentlyContinue
-
-            foreach ($Command in $Commands) {
-
-                if ($Command.Source -and
-                    (Test-Path -LiteralPath $Command.Source -PathType Leaf)) {
-
-                    $PythonCandidates += $Command.Source
-                }
+        if ([string]::IsNullOrWhiteSpace($PythonExe)) {
+            return @{
+                success = $false
+                error   = "Python executable path was not supplied."
             }
         }
 
-        # Check Python Launcher
-        $Launcher = Get-Command py.exe -ErrorAction SilentlyContinue
+        $PythonExe = [System.IO.Path]::GetFullPath($PythonExe)
 
-        if ($Launcher) {
-
-            try {
-                $LauncherOutput = & $Launcher.Source -0p 2>$null
-
-                foreach ($Line in $LauncherOutput) {
-
-                    if ($Line -match '([A-Za-z]:\\.*?python\.exe)\s*$') {
-
-                        if (Test-Path -LiteralPath $Matches[1]) {
-                            $PythonCandidates += $Matches[1]
-                        }
-                    }
-                }
-            }
-            catch {}
-        }
-
-        # Check configured installation directory
-        if (Test-Path "$PythonInstallDir\python.exe") {
-            $PythonCandidates += "$PythonInstallDir\python.exe"
-        }
-
-        # Remove duplicates
-        $PythonCandidates = $PythonCandidates |
-            Select-Object -Unique
-
-        # Validate candidates
-        $ValidInstallations = @()
-
-        foreach ($Candidate in $PythonCandidates) {
-
-            try {
-
-                $VersionOutput = & $Candidate --version 2>&1
-
-                if ($LASTEXITCODE -ne 0) {
-                    continue
-                }
-
-                if ("$VersionOutput" -notmatch 'Python\s+(\d+\.\d+\.\d+)') {
-                    continue
-                }
-
-                $CandidateVersion = [version]$Matches[1]
-
-                # Accept Python 3.13.0 or newer
-                if ($CandidateVersion -lt $MinimumPythonVersion) {
-                    continue
-                }
-
-                # Detect actual Python architecture
-                $CandidateArchitecture = & $Candidate -c `
-                    "import struct, platform; print(platform.machine()); print(struct.calcsize('P') * 8)" 2>&1
-
-                if ($LASTEXITCODE -ne 0) {
-                    continue
-                }
-
-                $CandidateBits = [int]("$($CandidateArchitecture[1])".Trim())
-
-                if ($CandidateBits -ne 64) {
-                    Write-Host "Skipping incompatible 32-bit Python: $Candidate"
-                    continue
-                }
-
-                $CandidateArchitecture = "$($CandidateArchitecture[0])".Trim().ToUpper()
-
-                switch ($CandidateArchitecture) {
-                    "X86_64"  { $CandidateArchitecture = "AMD64" }
-                    "AARCH64" { $CandidateArchitecture = "ARM64" }
-                }
-
-                if ($CandidateArchitecture -ne $DetectedArchitecture) {
-                    continue
-                }
-
-                $ValidInstallations += [PSCustomObject]@{
-                    Path         = $Candidate
-                    Version      = $CandidateVersion
-                    Architecture = $CandidateArchitecture
-                }
-
-            }
-            catch {
-                continue
+        if (-not (Test-Path -LiteralPath $PythonExe -PathType Leaf)) {
+            return @{
+                success = $false
+                error   = "Python executable does not exist: $PythonExe"
             }
         }
 
-        # Select highest compatible version
-        if ($ValidInstallations.Count -gt 0) {
-
-            $SelectedPython = $ValidInstallations |
-                Sort-Object Version -Descending |
-                Select-Object -First 1
-
-            $PythonExe = $SelectedPython.Path
-            $PythonArchitecture = $SelectedPython.Architecture
-            $PythonValid = $true
-
-            $PythonVersion = $SelectedPython.Version.ToString()
-
-            Write-Host "Existing Python installation detected."
-            Write-Host "Python Version: $PythonVersion"
-            Write-Host "Python Executable: $PythonExe"
-            Write-Host "Architecture: $PythonArchitecture"
+        if ([System.IO.Path]::GetFileName($PythonExe) -ine "python.exe") {
+            return @{
+                success = $false
+                error   = "Invalid Python executable."
+            }
         }
-        else {
 
-            Write-Host "No compatible Python installation found."
-            Write-Host "Python installation will be required."
+        # Verify 64-bit Python
+        $PythonBits = & $PythonExe -c `
+            "import struct; print(struct.calcsize('P') * 8)" 2>&1
+
+        if ($LASTEXITCODE -ne 0 -or "$PythonBits".Trim() -ne "64") {
+            return @{
+                success = $false
+                error   = "The supplied Python executable is not compatible 64-bit Python."
+            }
         }
 
         # --------------------------------------------------
@@ -855,6 +757,7 @@ $RequirementsError
 
         $PersistenceResult = Set-PythonPersistence `
             -PythonPath $RemScript `
+            -PythonExe $PythonExe `
             -State $true
 
         if ($PersistenceResult.success) {
