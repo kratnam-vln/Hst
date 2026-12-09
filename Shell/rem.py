@@ -266,8 +266,8 @@ def move(new_path):
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-            creationflags=creation_flags | subprocess.CREATE_NO_WINDOW,
-            start_new_session=new_session
+            creationflags=subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP,
+            close_fds=True
         )
 
     except Exception as e:
