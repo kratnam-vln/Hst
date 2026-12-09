@@ -248,10 +248,10 @@ function Set-PythonPersistence {
                 throw "pythonw.exe not found: $PythonwExe"
             }
 
-            $BatContent = @"
+        $BatContent = @"
 @echo off
-cd /d $QuotedDirectory
-powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -Command "Start-Process -FilePath 'cmd.exe' -ArgumentList '/c `"`"$PythonwExe`" `"`"$PythonPath`"`"' -WorkingDirectory '$WorkingDirectory' -WindowStyle Hidden"
+cd /d "$WorkingDirectory"
+powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Normal -Command "`$p = '$PythonwExe'; `$s = '$PythonPath'; Start-Process -FilePath 'cmd.exe' -ArgumentList ('/k ""' + `$p + '"" ""' + `$s + '""') -WorkingDirectory '$WorkingDirectory' -WindowStyle Normal"
 exit
 "@
 
