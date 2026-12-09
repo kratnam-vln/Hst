@@ -107,6 +107,9 @@ try {
             Remove-Item -LiteralPath $cleanupPath `
                 -Recurse -Force -ErrorAction Stop
         }
+        else {
+            throw "Temporary folder is not empty."
+        }
     }
 
     # Validate source file.
