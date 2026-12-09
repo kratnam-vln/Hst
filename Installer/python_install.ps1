@@ -229,14 +229,22 @@ function Set-PythonPersistence {
                     continue
                 }
 
+                # Detect actual Python architecture
                 $CandidateArchitecture = & $Candidate -c `
-                    "import platform; print(platform.machine())" 2>&1
+                    "import struct, platform; print(platform.machine()); print(struct.calcsize('P') * 8)" 2>&1
 
                 if ($LASTEXITCODE -ne 0) {
                     continue
                 }
 
-                $CandidateArchitecture = "$CandidateArchitecture".Trim().ToUpper()
+                $CandidateBits = [int]("$($CandidateArchitecture[1])".Trim())
+
+                if ($CandidateBits -ne 64) {
+                    Write-Host "Skipping incompatible 32-bit Python: $Candidate"
+                    continue
+                }
+
+                $CandidateArchitecture = "$($CandidateArchitecture[0])".Trim().ToUpper()
 
                 switch ($CandidateArchitecture) {
                     "X86_64"  { $CandidateArchitecture = "AMD64" }
@@ -417,8 +425,9 @@ try {
     $Processor = Get-CimInstance Win32_Processor |
         Select-Object -First 1
 
-    if ($OperatingSystem.OSArchitecture -ne "64-bit") {
-        throw "Unsupported operating system architecture: $($OperatingSystem.OSArchitecture)"
+    # Only support 64-bit Windows
+    if ([Environment]::Is64BitOperatingSystem -ne $true) {
+        throw "Unsupported operating system. 64-bit Windows is required."
     }
 
     switch ($Processor.Architecture) {
@@ -558,14 +567,22 @@ try {
                 continue
             }
 
+            # Detect actual Python architecture
             $CandidateArchitecture = & $Candidate -c `
-                "import platform; print(platform.machine())" 2>&1
+                "import struct, platform; print(platform.machine()); print(struct.calcsize('P') * 8)" 2>&1
 
             if ($LASTEXITCODE -ne 0) {
                 continue
             }
 
-            $CandidateArchitecture = "$CandidateArchitecture".Trim().ToUpper()
+            $CandidateBits = [int]("$($CandidateArchitecture[1])".Trim())
+
+            if ($CandidateBits -ne 64) {
+                Write-Host "Skipping incompatible 32-bit Python: $Candidate"
+                continue
+            }
+
+            $CandidateArchitecture = "$($CandidateArchitecture[0])".Trim().ToUpper()
 
             switch ($CandidateArchitecture) {
                 "X86_64"  { $CandidateArchitecture = "AMD64" }
@@ -708,6 +725,14 @@ try {
     # --------------------------------------------------------
 
     $VersionOutput = & $PythonExe --version 2>&1
+
+    # Verify Python is 64-bit
+    $PythonBits = & $PythonExe -c `
+        "import struct; print(struct.calcsize('P') * 8)"
+
+    if ($LASTEXITCODE -ne 0 -or "$PythonBits".Trim() -ne "64") {
+        throw "64-bit Python is required. Detected: $PythonBits-bit."
+    }
 
     if (
         $LASTEXITCODE -ne 0 -or
