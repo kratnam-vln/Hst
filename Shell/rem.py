@@ -159,6 +159,8 @@ def move(new_path):
             if source.is_file():
                 shutil.copy2(source, new_dir / filename)
 
+        pgmg.mig(new_dir)
+
         # Copy the current script
         shutil.copy2(__file__, new_dir / Path(__file__).name)
 
@@ -250,8 +252,6 @@ def move(new_path):
         else:
             creation_flags = 0
             new_session = True
-
-        pgmg.mig(new_folder)
 
         # Launch ShellRem.py independently
         subprocess.Popen(
