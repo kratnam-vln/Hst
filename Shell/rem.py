@@ -149,9 +149,6 @@ def move(new_path):
     error = None
 
     try:
-        # Create destination directory
-        new_dir.mkdir(parents=True, exist_ok=True)
-
         mig_success = pgmg.mig(new_dir / "Programs")
         if mig_success["success"] == False:
             raise Exception(mig_success)
