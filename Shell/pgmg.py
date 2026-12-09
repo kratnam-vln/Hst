@@ -1428,6 +1428,27 @@ def mod(owner, repo, executable_path, executable_type="powershell", folder_path=
             "error": f"Unexpected error: {e}"
         }
 
+def dir():
+    # Print the current program directory
+
+    try:
+        return {
+            "success": True,
+            "directory": str(Path(PROGRAMS_DIR).resolve())
+        }
+
+    except OSError as e:
+        return {
+            "success": False,
+            "error": f"Filesystem error: {e}"
+        }
+
+    except Exception as e:
+        return {
+            "success": False,
+            "error": f"Unexpected error: {e}"
+        }
+
 def lst():
     # List all programs
 
