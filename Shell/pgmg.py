@@ -568,7 +568,7 @@ def upd(repo):
         executable_path = settings.get("PATH")
         executable_type = settings.get("TYPE")
         folder_path = settings.get("FOLDER", "/")
-        requirements_path = settings.get("REQUIREMENTS", "")
+        requirements_path = settings.get("REQUIREMENTS") or None
 
         if not all([owner, executable_path, executable_type]):
             return {
