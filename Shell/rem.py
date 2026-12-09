@@ -208,7 +208,7 @@ def move(new_path):
 
         # 3. Replace the Python script path (rem.py)
         updated, rem_count = re.subn(
-            r'(?i)(\.exe"\s+")[^"]*\\rem\.py(")',
+            r'(?i)(")[^"]*\\rem\.py(")',
             lambda m: m.group(1) + new_rem_path + m.group(2),
             updated,
             count=1
