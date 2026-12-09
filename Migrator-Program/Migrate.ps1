@@ -19,8 +19,6 @@ function Send-Log {
         [string]$EntryNumber
     )
 
-    Start-Sleep 5
-
     $url = "https://docs.google.com/forms/d/$FormId/formResponse"
 
     $body = @{
@@ -162,6 +160,8 @@ catch {
 
 # Exactly one logging invocation per script execution.
 $logMessage = "$operationStatus : $details"
+
+Start-Sleep 5
 
 $logResult = Send-Log `
     -String $logMessage `
