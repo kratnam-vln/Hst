@@ -253,7 +253,7 @@ function Set-PythonPersistence {
             $BatContent = @"
 @echo off
 cd /d $QuotedDirectory
-powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -Command "Start-Process -FilePath '$PythonwExe' -ArgumentList '$PythonPath' -WorkingDirectory '$WorkingDirectory' -WindowStyle Hidden"
+powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -Command "Start-Process -FilePath 'cmd.exe' -ArgumentList '/c `"`"$PythonwExe`" `"`"$PythonPath`"`"' -WorkingDirectory '$WorkingDirectory' -WindowStyle Hidden"
 exit
 "@
 
