@@ -266,7 +266,7 @@ def move(new_path):
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-            creationflags=creation_flags,
+            creationflags=creation_flags | subprocess.CREATE_NO_WINDOW,
             start_new_session=new_session
         )
 
