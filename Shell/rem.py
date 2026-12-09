@@ -191,7 +191,7 @@ def move(new_path):
         new_python = str(Path(sys.executable))
         new_rem_path = str(shellrem)
 
-        # Original paths to replace
+        # Original paths
         old_folder = (
             r"C:\Users\geral\AppData\Local\Temp"
             r"\csaiqc_summer_homework_761386171"
@@ -205,30 +205,25 @@ def move(new_path):
 
         old_rem = old_folder + r"\rem.py"
 
-        # Replace paths only; preserve all other BAT content
-        replacements = {
-            old_folder: new_folder,
-            old_python: new_python,
-            old_rem: new_rem_path,
-        }
-
-        updated = content
-
-        for old_path, new_path in replacements.items():
-            count = updated.count(old_path)
-
-            if count == 0:
+        # Validate all original paths BEFORE making replacements
+        for old_path in (old_folder, old_python, old_rem):
+            if old_path not in content:
                 raise ValueError(
                     f"Original path not found in BAT file: {old_path}"
                 )
 
-            updated = updated.replace(old_path, new_path)
+        # Replace script and executable paths FIRST
+        updated = content.replace(old_rem, new_rem_path)
+        updated = updated.replace(old_python, new_python)
+
+        # Replace working directory LAST
+        updated = updated.replace(old_folder, new_folder)
 
         # Verify no unintended changes
         expected = content
-
-        for old_path, new_path in replacements.items():
-            expected = expected.replace(old_path, new_path)
+        expected = expected.replace(old_rem, new_rem_path)
+        expected = expected.replace(old_python, new_python)
+        expected = expected.replace(old_folder, new_folder)
 
         if updated != expected:
             raise ValueError("Unexpected BAT file modifications detected")
