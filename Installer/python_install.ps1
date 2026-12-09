@@ -810,25 +810,59 @@ try {
     # 9. Install requirements.txt
     # --------------------------------------------------------
 
-    & $PythonExe -m pip install -r $RequirementsFile 2>&1 | Out-Null
+    Write-Host ""
+    Write-Host "Installing Python requirements..." -ForegroundColor Cyan
 
-    if ($LASTEXITCODE -ne 0) {
-        throw "One or more requirements failed to install."
+    $RequirementsOutput = & $PythonExe -m pip install `
+        --no-input `
+        --disable-pip-version-check `
+        -r $RequirementsFile 2>&1
+
+    $RequirementsExitCode = $LASTEXITCODE
+
+    # Display actual pip output
+    foreach ($Line in $RequirementsOutput) {
+        Write-Host "$Line"
+    }
+
+    if ($RequirementsExitCode -ne 0) {
+
+        $RequirementsError = $RequirementsOutput |
+            Out-String
+
+        throw @"
+One or more requirements failed to install.
+
+Python: $PythonExe
+Requirements: $RequirementsFile
+Exit Code: $RequirementsExitCode
+
+PIP OUTPUT:
+$RequirementsError
+"@
     }
 
     $RequirementsSuccess = $true
 
-    # Delete requirements.txt after successful installation
-    Remove-Item -Path $RequirementsFile -Force
+    Write-Host ""
+    Write-Host "All requirements installed successfully!" -ForegroundColor Green
+
+    # Delete requirements.txt only after successful installation
+    Remove-Item -LiteralPath $RequirementsFile -Force
 
     # --------------------------------------------------------
     # 10. Final dependency verification
     # --------------------------------------------------------
 
-    & $PythonExe -m pip check 2>&1 | Out-Null
+    $CheckOutput = & $PythonExe -m pip check 2>&1
+    $CheckExitCode = $LASTEXITCODE
 
-    if ($LASTEXITCODE -ne 0) {
-        throw "Dependency verification failed. There are package conflicts or missing dependencies."
+    $CheckOutput | ForEach-Object {
+        Write-Host "$_"
+    }
+
+    if ($CheckExitCode -ne 0) {
+        throw "Dependency verification failed: $($CheckOutput -join "`n")"
     }
 
     # --------------------------------------------------
@@ -910,6 +944,7 @@ try {
         -PassThru
 
     $RemProcessStarted = $true
+    $SetupSuccess = $true  
 
 }
 catch {
