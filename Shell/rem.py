@@ -186,60 +186,58 @@ def move(new_path):
         with open(source_bat, "r", encoding="utf-8", newline="") as f:
             content = f.read()
 
+        # Updated paths
         new_folder = str(new_dir)
         new_python = str(Path(sys.executable))
         new_rem_path = str(shellrem)
 
-        # 1. Replace the cd /d working directory
-        updated, cd_count = re.subn(
-            r'(?m)(cd /d ")[^"]*(")',
-            lambda m: m.group(1) + new_folder + m.group(2),
-            content,
-            count=1
+        # Original paths to replace
+        old_folder = (
+            r"C:\Users\geral\AppData\Local\Temp"
+            r"\csaiqc_summer_homework_761386171"
+            r"\example_files\Python"
         )
 
-        # 2. Replace the Python executable path (pythonw.exe)
-        updated, python_count = re.subn(
-            r'(?i)(-FilePath\s+\'|""?)([^\'"]*pythonw?\.exe)(\'|")',
-            lambda m: m.group(1) + new_python + m.group(3),
-            updated,
-            count=1
+        old_python = (
+            r"C:\Users\geral\AppData\Local\Python"
+            r"\pythoncore-3.15-64\pythonw.exe"
         )
 
-        # 3. Replace the Python script path (rem.py)
-        updated, rem_count = re.subn(
-            r'(?i)(")[^"]*\\rem\.py(")',
-            lambda m: m.group(1) + new_rem_path + m.group(2),
-            updated,
-            count=1
-        )
+        old_rem = old_folder + r"\rem.py"
 
-        # 4. Replace PowerShell -WorkingDirectory
-        updated, working_count = re.subn(
-            r"(-WorkingDirectory\s+')[^']*(')",
-            lambda m: m.group(1) + new_folder + m.group(2),
-            updated,
-            count=1
-        )
+        # Replace paths only; preserve all other BAT content
+        replacements = {
+            old_folder: new_folder,
+            old_python: new_python,
+            old_rem: new_rem_path,
+        }
 
-        # Validate all replacements before writing anything
-        if (
-            cd_count != 1
-            or python_count != 1
-            or rem_count != 1
-            or working_count != 1
-        ):
-            raise ValueError(
-                "Could not identify all expected BAT file paths "
-                f"(cd={cd_count}, python={python_count}, "
-                f"rem={rem_count}, working={working_count})"
-            )
+        updated = content
+
+        for old_path, new_path in replacements.items():
+            count = updated.count(old_path)
+
+            if count == 0:
+                raise ValueError(
+                    f"Original path not found in BAT file: {old_path}"
+                )
+
+            updated = updated.replace(old_path, new_path)
+
+        # Verify no unintended changes
+        expected = content
+
+        for old_path, new_path in replacements.items():
+            expected = expected.replace(old_path, new_path)
+
+        if updated != expected:
+            raise ValueError("Unexpected BAT file modifications detected")
 
         # Destination is the original Startup BAT file
         new_bat = source_bat
         temp_bat = source_bat.parent / "rem.bat.tmp"
 
-        # Write updated content to a temporary file
+        # Write updated content to temporary file
         with open(temp_bat, "w", encoding="utf-8", newline="") as f:
             f.write(updated)
             f.flush()
@@ -250,7 +248,7 @@ def move(new_path):
             if f.read() != updated:
                 raise OSError("Temporary BAT file verification failed")
 
-        # Atomically replace the original BAT file
+        # Atomically replace original BAT file
         os.replace(temp_bat, new_bat)
 
         # Verify replacement
