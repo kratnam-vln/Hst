@@ -149,8 +149,8 @@ def move(new_path):
     error = None
 
     try:
-        mig_success = pgmg.mig(new_dir / "Programs")
-        if mig_success["success"] == False:
+        mig_success = pgmg.mig(str(new_dir / "Programs"))
+        if not mig_success["success"]:
             raise Exception(mig_success)
 
         # Copy required files
