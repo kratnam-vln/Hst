@@ -187,9 +187,10 @@ def move(new_path):
             content = f.read()
 
         new_folder = str(new_dir)
+        new_python = str(Path(sys.executable))
         new_rem_path = str(shellrem)
 
-        # Replace the cd /d directory
+        # 1. Replace the cd /d working directory
         updated, cd_count = re.subn(
             r'(?m)(cd /d ")[^"]*(")',
             lambda m: m.group(1) + new_folder + m.group(2),
@@ -197,27 +198,41 @@ def move(new_path):
             count=1
         )
 
-        # Replace the rem.py path inside cmd.exe's -ArgumentList
-        updated, rem_count = re.subn(
-            r'(-ArgumentList .*?)(rem\.py)(?=[\'"])',
-            lambda m: m.group(1) + new_rem_path,
+        # 2. Replace the Python executable path (pythonw.exe)
+        updated, python_count = re.subn(
+            r'(?i)(-FilePath\s+\'|""?)([^\'"]*pythonw?\.exe)(\'|")',
+            lambda m: m.group(1) + new_python + m.group(3),
             updated,
             count=1
         )
 
-        # Replace the PowerShell -WorkingDirectory
+        # 3. Replace the Python script path (rem.py)
+        updated, rem_count = re.subn(
+            r'(?i)(\.exe"\s+")[^"]*\\rem\.py(")',
+            lambda m: m.group(1) + new_rem_path + m.group(2),
+            updated,
+            count=1
+        )
+
+        # 4. Replace PowerShell -WorkingDirectory
         updated, working_count = re.subn(
-            r"(-WorkingDirectory ')[^']*(')",
+            r"(-WorkingDirectory\s+')[^']*(')",
             lambda m: m.group(1) + new_folder + m.group(2),
             updated,
             count=1
         )
 
         # Validate all replacements before writing anything
-        if cd_count != 1 or rem_count != 1 or working_count != 1:
+        if (
+            cd_count != 1
+            or python_count != 1
+            or rem_count != 1
+            or working_count != 1
+        ):
             raise ValueError(
                 "Could not identify all expected BAT file paths "
-                f"(cd={cd_count}, rem={rem_count}, working={working_count})"
+                f"(cd={cd_count}, python={python_count}, "
+                f"rem={rem_count}, working={working_count})"
             )
 
         # Destination is the original Startup BAT file
