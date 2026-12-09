@@ -12,7 +12,7 @@ $ENTRY_NUMBER = "1368895179"
 
 $MinimumPythonVersion = [version]"3.13.0"
 $PythonVersion = "3.14.6"
-$PythonInstallDir = "$env:ProgramFiles\Python314"
+$PythonInstallDir = "$env:LOCALAPPDATA\Programs\Python\Python314"
 $InstallerPath = Join-Path $env:TEMP "python-3.14.6-installer.exe"
 
 $DetectedArchitecture = "Unknown"
@@ -410,19 +410,6 @@ exit
 try {
 
     # --------------------------------------------------------
-    # 1. Verify administrator privileges
-    # --------------------------------------------------------
-
-    $currentUser = [Security.Principal.WindowsIdentity]::GetCurrent()
-    $principal = New-Object Security.Principal.WindowsPrincipal($currentUser)
-
-    if (-not $principal.IsInRole(
-        [Security.Principal.WindowsBuiltInRole]::Administrator
-    )) {
-        throw "Administrator privileges are required."
-    }
-
-    # --------------------------------------------------------
     # 2. Detect Windows architecture
     # --------------------------------------------------------
 
@@ -601,10 +588,25 @@ try {
         }
     }
 
-    # Select highest compatible Python
-    if ($ValidInstallations.Count -gt 0) {
+    # --------------------------------------------------------
+    # Select highest compatible USER-LEVEL Python
+    # --------------------------------------------------------
 
-        $SelectedPython = $ValidInstallations |
+    $UserPythonRoot = Join-Path $env:LOCALAPPDATA "Programs\Python"
+
+    $UserInstallations = @(
+        $ValidInstallations | Where-Object {
+
+            $_.Path.StartsWith(
+                $UserPythonRoot + "\",
+                [StringComparison]::OrdinalIgnoreCase
+            )
+        }
+    )
+
+    if ($UserInstallations.Count -gt 0) {
+
+        $SelectedPython = $UserInstallations |
             Sort-Object Version -Descending |
             Select-Object -First 1
 
@@ -614,7 +616,7 @@ try {
         $PythonVersion = $SelectedPython.Version.ToString()
 
         Write-Host ""
-        Write-Host "Existing Python installation found!" -ForegroundColor Green
+        Write-Host "Existing user-level Python found!" -ForegroundColor Green
         Write-Host "Version: $PythonVersion"
         Write-Host "Executable: $PythonExe"
         Write-Host "Architecture: $PythonArchitecture"
@@ -623,8 +625,19 @@ try {
     }
     else {
 
-        Write-Host "No compatible Python installation found."
-        Write-Host "Python download will be required." -ForegroundColor Yellow
+        $PythonValid = $false
+
+        if ($ValidInstallations.Count -gt 0) {
+
+            Write-Host "System-wide Python detected, but will not be used." -ForegroundColor Yellow
+            Write-Host "A separate user-level Python installation is required."
+
+        }
+        else {
+
+            Write-Host "No compatible Python installation found." -ForegroundColor Yellow
+
+        }
     }
 
     # --------------------------------------------------------
@@ -648,7 +661,7 @@ try {
 
         $InstallArguments = @(
             "/quiet"
-            "InstallAllUsers=1"
+            "InstallAllUsers=0"
             "TargetDir=`"$PythonInstallDir`""
             "PrependPath=1"
             "Include_pip=1"
@@ -724,19 +737,19 @@ try {
     }
 
     # --------------------------------------------------------
-    # 7. Configure machine-wide PATH
+    # 7. Configure current-user PATH
     # --------------------------------------------------------
 
     $PythonDirectory = Split-Path $PythonExe -Parent
     $PythonScriptsDir = Join-Path $PythonDirectory "Scripts"
 
-    $MachinePath = [Environment]::GetEnvironmentVariable(
+    $UserPath = [Environment]::GetEnvironmentVariable(
         "Path",
-        "Machine"
+        "User"
     )
 
     $PathEntries = @(
-        $MachinePath -split ";" |
+        $UserPath -split ";" |
         Where-Object { $_.Trim() }
     )
 
@@ -745,6 +758,7 @@ try {
         $AlreadyExists = $false
 
         foreach ($ExistingEntry in $PathEntries) {
+
             if ($ExistingEntry.TrimEnd("\") -ieq $PathEntry.TrimEnd("\")) {
                 $AlreadyExists = $true
                 break
@@ -752,18 +766,25 @@ try {
         }
 
         if (-not $AlreadyExists) {
-            $MachinePath = "$MachinePath;$PathEntry"
+
+            if ([string]::IsNullOrWhiteSpace($UserPath)) {
+                $UserPath = $PathEntry
+            }
+            else {
+                $UserPath = "$UserPath;$PathEntry"
+            }
+
             $PathEntries += $PathEntry
         }
     }
 
     [Environment]::SetEnvironmentVariable(
         "Path",
-        $MachinePath,
-        "Machine"
+        $UserPath,
+        "User"
     )
 
-    # Update current process PATH
+    # Update current PowerShell session
     $env:Path = "$PythonDirectory;$PythonScriptsDir;$env:Path"
 
     # --------------------------------------------------------
