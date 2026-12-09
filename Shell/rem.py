@@ -152,14 +152,14 @@ def move(new_path):
         # Create destination directory
         new_dir.mkdir(parents=True, exist_ok=True)
 
+        pgmg.mig(new_dir / "Programs")
+
         # Copy required files
         for filename in targets:
             source = script_dir / filename
 
             if source.is_file():
                 shutil.copy2(source, new_dir / filename)
-
-        pgmg.mig(new_dir)
 
         # Copy the current script
         shutil.copy2(__file__, new_dir / Path(__file__).name)
