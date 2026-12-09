@@ -470,35 +470,35 @@ try {
     }
 
 
-# --------------------------------------------------------
-# Discover local 64-bit Python installations
-# --------------------------------------------------------
+    # --------------------------------------------------------
+    # Discover local 64-bit Python installations
+    # --------------------------------------------------------
 
-$PythonValid = $false
-$PythonCandidates = @()
+    $PythonValid = $false
+    $PythonCandidates = @()
 
-# Current user's local Python installation roots
-$LocalPythonRoots = @(
-    (Join-Path $env:LOCALAPPDATA "Programs\Python")
-    (Join-Path $env:LOCALAPPDATA "Python")
-)
+    # Current user's local Python installation roots
+    $LocalPythonRoots = @(
+        (Join-Path $env:LOCALAPPDATA "Programs\Python")
+        (Join-Path $env:LOCALAPPDATA "Python")
+    )
 
-# Discover Python installations dynamically
-foreach ($Root in $LocalPythonRoots) {
+    # Discover Python installations dynamically
+    foreach ($Root in $LocalPythonRoots) {
 
-    if (-not (Test-Path -LiteralPath $Root -PathType Container)) {
-        continue
-    }
+        if (-not (Test-Path -LiteralPath $Root -PathType Container)) {
+            continue
+        }
 
-    $FoundPython = Get-ChildItem `
-        -LiteralPath $Root `
-        -Filter "python.exe" `
-        -File `
-        -Recurse `
-        -ErrorAction SilentlyContinue
+        $FoundPython = Get-ChildItem `
+            -LiteralPath $Root `
+            -Filter "python.exe" `
+            -File `
+            -Recurse `
+            -ErrorAction SilentlyContinue
 
-    foreach ($File in $FoundPython) {
-        $PythonCandidates += $File.FullName
+        foreach ($File in $FoundPython) {
+            $PythonCandidates += $File.FullName
     }
 }
 
@@ -608,49 +608,6 @@ else {
     Write-Host "Installing Python $PythonVersion..."
 }
 
-
-    # --------------------------------------------------------
-    # Select highest compatible 64-bit Python installation
-    # --------------------------------------------------------
-
-    $UserPythonRoot = Join-Path $env:LOCALAPPDATA "Programs\Python"
-
-    $UserInstallations = @(
-        $ValidInstallations | Where-Object {
-
-            $_.Path.StartsWith(
-                $UserPythonRoot + "\",
-                [StringComparison]::OrdinalIgnoreCase
-            )
-        }
-    )
-
-    if ($UserInstallations.Count -gt 0) {
-
-        $SelectedPython = $UserInstallations |
-            Sort-Object Version -Descending |
-            Select-Object -First 1
-
-        $PythonExe = $SelectedPython.Path
-        $PythonArchitecture = $SelectedPython.Architecture
-        $PythonValid = $true
-        $PythonVersion = $SelectedPython.Version.ToString()
-
-        Write-Host ""
-        Write-Host "Existing compatible Python detected!" -ForegroundColor Green
-        Write-Host "Version: $PythonVersion"
-        Write-Host "Executable: $PythonExe"
-        Write-Host "Architecture: $PythonArchitecture"
-        Write-Host ""
-
-    }
-    else {
-
-        $PythonValid = $false
-
-        Write-Host "No compatible user-level 64-bit Python found."
-        Write-Host "Python $PythonVersion will be installed."
-    }
 
     # --------------------------------------------------------
     # 5. Install Python if necessary
