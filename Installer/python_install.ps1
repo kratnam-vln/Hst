@@ -470,132 +470,143 @@ try {
     }
 
 
-    # --------------------------------------------------------
-    # Discover existing 64-bit Python
-    # --------------------------------------------------------
+# --------------------------------------------------------
+# Discover local 64-bit Python installations
+# --------------------------------------------------------
 
-    $PythonValid = $false
-    $PythonCandidates = @()
+$PythonValid = $false
+$PythonCandidates = @()
 
-    # Check available Python commands
-    foreach ($CommandName in @("python.exe", "python3.exe")) {
+# Current user's local Python installation roots
+$LocalPythonRoots = @(
+    (Join-Path $env:LOCALAPPDATA "Programs\Python")
+    (Join-Path $env:LOCALAPPDATA "Python")
+)
 
-        $Commands = Get-Command $CommandName `
-            -All -ErrorAction SilentlyContinue
+# Discover Python installations dynamically
+foreach ($Root in $LocalPythonRoots) {
 
-        foreach ($Command in $Commands) {
-
-            if ($Command.Source -and
-                (Test-Path -LiteralPath $Command.Source -PathType Leaf)) {
-
-                $PythonCandidates += $Command.Source
-            }
-        }
+    if (-not (Test-Path -LiteralPath $Root -PathType Container)) {
+        continue
     }
 
-    # Check Python Launcher
-    $Launcher = Get-Command py.exe -ErrorAction SilentlyContinue
+    $FoundPython = Get-ChildItem `
+        -LiteralPath $Root `
+        -Filter "python.exe" `
+        -File `
+        -Recurse `
+        -ErrorAction SilentlyContinue
 
-    if ($Launcher) {
-
-        try {
-
-            $LauncherOutput = & $Launcher.Source -0p 2>$null
-
-            foreach ($Line in $LauncherOutput) {
-
-                if ($Line -match '([A-Za-z]:\\.*?python\.exe)\s*$') {
-
-                    if (Test-Path -LiteralPath $Matches[1] -PathType Leaf) {
-                        $PythonCandidates += $Matches[1]
-                    }
-                }
-            }
-        }
-        catch {}
+    foreach ($File in $FoundPython) {
+        $PythonCandidates += $File.FullName
     }
+}
 
-    # Remove duplicate paths
-    $PythonCandidates = $PythonCandidates |
-        Select-Object -Unique
+# Remove duplicate executable paths
+$PythonCandidates = $PythonCandidates |
+    Select-Object -Unique
 
-    # Validate candidates
-    $ValidInstallations = @()
+# --------------------------------------------------------
+# Validate discovered Python installations
+# --------------------------------------------------------
 
-    foreach ($Candidate in $PythonCandidates) {
+$ValidInstallations = @()
 
-        try {
+foreach ($Candidate in $PythonCandidates) {
 
-            $VersionOutput = & $Candidate --version 2>&1
+    try {
 
-            if ($LASTEXITCODE -ne 0) {
-                continue
-            }
-
-            if ("$VersionOutput" -notmatch 'Python\s+(\d+\.\d+\.\d+)') {
-                continue
-            }
-
-            $CandidateVersion = [version]$Matches[1]
-
-            if ($CandidateVersion -lt $MinimumPythonVersion) {
-                continue
-            }
-
-            $CandidateInfo = & $Candidate -c `
-                "import struct, platform; print(struct.calcsize('P') * 8); print(platform.machine())" 2>&1
-
-            if ($LASTEXITCODE -ne 0) {
-                continue
-            }
-
-            if ("$($CandidateInfo[0])".Trim() -ne "64") {
-                continue
-            }
-
-            $CandidateArchitecture = "$($CandidateInfo[1])".Trim().ToUpper()
-
-            switch ($CandidateArchitecture) {
-                "X86_64"  { $CandidateArchitecture = "AMD64" }
-                "AARCH64" { $CandidateArchitecture = "ARM64" }
-            }
-
-            if ($CandidateArchitecture -ne $DetectedArchitecture) {
-                continue
-            }
-
-            $ValidInstallations += [PSCustomObject]@{
-                Path         = $Candidate
-                Version      = $CandidateVersion
-                Architecture = $CandidateArchitecture
-            }
-        }
-        catch {
+        # Verify executable
+        if (-not (Test-Path -LiteralPath $Candidate -PathType Leaf)) {
             continue
         }
+
+        # Verify Python version
+        $VersionOutput = & $Candidate --version 2>&1
+
+        if ($LASTEXITCODE -ne 0) {
+            continue
+        }
+
+        if ("$VersionOutput" -notmatch 'Python\s+(\d+\.\d+\.\d+)') {
+            continue
+        }
+
+        $CandidateVersion = [version]$Matches[1]
+
+        if ($CandidateVersion -lt $MinimumPythonVersion) {
+            continue
+        }
+
+        # Detect actual Python architecture
+        $ArchitectureOutput = & $Candidate -c `
+            "import struct, platform; print(struct.calcsize('P') * 8); print(platform.machine())" 2>&1
+
+        if ($LASTEXITCODE -ne 0) {
+            continue
+        }
+
+        # Reject 32-bit Python
+        if ("$($ArchitectureOutput[0])".Trim() -ne "64") {
+            continue
+        }
+
+        $CandidateArchitecture = "$($ArchitectureOutput[1])".Trim().ToUpper()
+
+        switch ($CandidateArchitecture) {
+            "X86_64"  { $CandidateArchitecture = "AMD64" }
+            "AARCH64" { $CandidateArchitecture = "ARM64" }
+        }
+
+        # Require architecture matching the operating system
+        if ($CandidateArchitecture -ne $DetectedArchitecture) {
+            continue
+        }
+
+        # Store compatible installation
+        $ValidInstallations += [PSCustomObject]@{
+            Path         = $Candidate
+            Version      = $CandidateVersion
+            Architecture = $CandidateArchitecture
+        }
+
     }
-
-    # Select highest compatible version
-    if ($ValidInstallations.Count -gt 0) {
-
-        $SelectedPython = $ValidInstallations |
-            Sort-Object Version -Descending |
-            Select-Object -First 1
-
-        $PythonExe = $SelectedPython.Path
-        $PythonArchitecture = $SelectedPython.Architecture
-        $PythonVersion = $SelectedPython.Version.ToString()
-        $PythonValid = $true
-
-        Write-Host "Compatible 64-bit Python found!" -ForegroundColor Green
-        Write-Host "Version: $PythonVersion"
-        Write-Host "Executable: $PythonExe"
+    catch {
+        continue
     }
-    else {
+}
 
-        Write-Host "No compatible 64-bit Python found."
-    
-    }
+# --------------------------------------------------------
+# Select highest compatible local Python
+# --------------------------------------------------------
+
+if ($ValidInstallations.Count -gt 0) {
+
+    $SelectedPython = $ValidInstallations |
+        Sort-Object Version -Descending |
+        Select-Object -First 1
+
+    $PythonExe = $SelectedPython.Path
+    $PythonArchitecture = $SelectedPython.Architecture
+    $PythonVersion = $SelectedPython.Version.ToString()
+
+    $PythonValid = $true
+
+    Write-Host ""
+    Write-Host "Compatible local Python found!" -ForegroundColor Green
+    Write-Host "Version: $PythonVersion"
+    Write-Host "Executable: $PythonExe"
+    Write-Host "Architecture: $PythonArchitecture"
+    Write-Host ""
+
+}
+else {
+
+    $PythonValid = $false
+
+    Write-Host "No compatible local Python installation found." -ForegroundColor Yellow
+    Write-Host "Installing Python $PythonVersion..."
+}
 
 
     # --------------------------------------------------------
