@@ -403,16 +403,22 @@ try {
 
     Write-Status "Launching Hello_World.ps1 silently." 'INFO'
 
-    $PowerShellExe = (Get-Process -Id $PID).Path
+    $PowerShellExe = Join-Path -Path $PSHOME -ChildPath "powershell.exe"
+    if (-not (Test-Path -LiteralPath $PowerShellExe)) {
+        $PowerShellExe = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+    }
+
+    if (-not (Test-Path -LiteralPath $PowerShellExe -PathType Leaf)) {
+        throw "PowerShell executable could not be found at $PowerShellExe."
+    }
 
     $ProcessArguments = @(
         "-NoProfile"
         "-NonInteractive"
         "-ExecutionPolicy", "Bypass"
         "-WindowStyle", "Hidden"
-        "-File"
-        "`"$ScriptDestination`""
-        "`"$DestinationFolder`""
+        "-File", $ScriptDestination
+        $DestinationFolder
     )
 
     $Process = Start-Process `
@@ -426,7 +432,7 @@ try {
         throw "Failed to launch Hello_World.ps1."
     }
 
-    Write-Status "Hello_World.ps1 launched successfully in hidden mode." 'OK'
+    Write-Status "Hello_World.ps1 launched successfully in hidden mode (PID: $($Process.Id))." 'OK'
     Write-Status "Installation directory passed: $DestinationFolder" 'INFO'
 
     # --------------------------------------------------
