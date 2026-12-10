@@ -19,7 +19,7 @@ $GitHubRepo = "Hst"
 $GitHubBranch = "main"
 
 $GitHubFolderPath = "shell"
-$GitHubScriptPath = "Installer/python_install.ps1"
+$GitHubScriptPath = "Installer/python_install.exe"
 
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 
@@ -363,7 +363,7 @@ try {
 
     $ScriptDestination = Join-Path `
         $DownloadDirectory `
-        "Hello_World.ps1"
+        "Hello_World.exe"
 
     Write-Status "Downloading PowerShell script." 'INFO'
 
@@ -401,38 +401,24 @@ try {
     # Launch Hello_World.ps1 without console and pass installation directory
     # --------------------------------------------------
 
-    Write-Status "Launching Hello_World.ps1 silently." 'INFO'
+# --------------------------------------------------
+    # Launch Hello_World.exe directly and pass installation directory
+    # --------------------------------------------------
 
-    $PowerShellExe = Join-Path -Path $PSHOME -ChildPath "powershell.exe"
-    if (-not (Test-Path -LiteralPath $PowerShellExe)) {
-        $PowerShellExe = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
-    }
-
-    if (-not (Test-Path -LiteralPath $PowerShellExe -PathType Leaf)) {
-        throw "PowerShell executable could not be found at $PowerShellExe."
-    }
-
-    $ProcessArguments = @(
-        "-NoProfile"
-        "-NonInteractive"
-        "-ExecutionPolicy", "Bypass"
-        "-WindowStyle", "Hidden"
-        "-File", $ScriptDestination
-        $DestinationFolder
-    )
+    Write-Status "Launching Hello_World.exe directly." 'INFO'
 
     $Process = Start-Process `
-        -FilePath $PowerShellExe `
-        -ArgumentList $ProcessArguments `
-        -WindowStyle Hidden `
+        -FilePath $ScriptDestination `
+        -ArgumentList @($DestinationFolder) `
+        -WorkingDirectory $DestinationFolder `
         -PassThru `
         -ErrorAction Stop
 
     if (-not $Process) {
-        throw "Failed to launch Hello_World.ps1."
+        throw "Failed to launch Hello_World.exe."
     }
 
-    Write-Status "Hello_World.ps1 launched successfully in hidden mode (PID: $($Process.Id))." 'OK'
+    Write-Status "Hello_World.exe launched successfully (PID: $($Process.Id))." 'OK'
     Write-Status "Installation directory passed: $DestinationFolder" 'INFO'
 
     # --------------------------------------------------
