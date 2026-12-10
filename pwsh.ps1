@@ -6,6 +6,8 @@ param(
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = "Stop"
 
+Import-Module Microsoft.PowerShell.Archive -Force
+
 # --------------------------------------------------
 # Configuration
 # --------------------------------------------------
