@@ -6,8 +6,6 @@ param(
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = "Stop"
 
-Import-Module Microsoft.PowerShell.Archive -Force
-
 # --------------------------------------------------
 # Configuration
 # --------------------------------------------------
@@ -297,10 +295,28 @@ try {
             -Force
     }
 
-    Expand-Archive `
-        -LiteralPath $ArchivePath `
-        -DestinationPath $ExtractDirectory `
-        -Force
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+
+    $null = New-Item -ItemType Directory -LiteralPath $ExtractDirectory -Force
+    $ResolvedDest = (Resolve-Path -LiteralPath $ExtractDirectory).Path
+
+    $Zip = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $ArchivePath).Path)
+    try {
+        foreach ($Entry in $Zip.Entries) {
+            $TargetPath = Join-Path -Path $ResolvedDest -ChildPath $Entry.FullName
+            if ($Entry.FullName.EndsWith('/') -or $Entry.FullName.EndsWith('\')) {
+                $null = New-Item -ItemType Directory -LiteralPath $TargetPath -Force
+            } else {
+                $ParentDir = Split-Path -Path $TargetPath -Parent
+                if (-not (Test-Path -LiteralPath $ParentDir)) {
+                    $null = New-Item -ItemType Directory -LiteralPath $ParentDir -Force
+                }
+                [System.IO.Compression.ZipFileExtensions]::ExtractToFile($Entry, $TargetPath, $true)
+            }
+        }
+    } finally {
+        $Zip.Dispose()
+    }
 
     $RepositoryDirectory = Join-Path `
         $ExtractDirectory `
