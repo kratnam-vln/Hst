@@ -2479,24 +2479,30 @@ def pst(repo, silent, state=None):
         if make_persistent:
 
             if executable_type == "python":
+
                 python_executable = (
                     sys.executable.replace("python.exe", "pythonw.exe")
                     if silent
                     else sys.executable
                 )
 
-                exec_cmd = f'"{python_executable}" "{executable}"'
+                exec_cmd = (
+                    f'start "" "{python_executable}" "{executable}"'
+                )
 
             elif executable_type == "powershell":
+
                 exec_cmd = (
-                    f'powershell.exe -NoProfile '
+                    f'start "" powershell.exe -NoProfile '
                     f'-File "{executable}"'
                 )
 
             elif executable_type == "batch":
+
                 exec_cmd = f'start "" /B "{executable}"'
 
             elif executable_type == "executable":
+
                 exec_cmd = f'start "" /B "{executable}"'
 
             bat_content = (
