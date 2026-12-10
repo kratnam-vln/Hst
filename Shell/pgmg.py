@@ -2494,16 +2494,17 @@ def pst(repo, silent, state=None):
                 )
 
             elif executable_type == "batch":
-                exec_cmd = f'call "{executable}"'
+                exec_cmd = f'start "" /B "{executable}"'
 
             elif executable_type == "executable":
-                exec_cmd = f'"{executable}"'
+                exec_cmd = f'start "" /B "{executable}"'
 
             bat_content = (
                 f'@echo off\n'
                 f'REM SILENT: {str(silent).lower()}\n'
                 f'cd /d "{program_dir}"\n'
                 f'{exec_cmd}\n' # type: ignore
+                f'exit\n'
             )
 
             with open(bat_path, "w", encoding="utf-8") as f:
